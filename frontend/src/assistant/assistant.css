@@ -948,3 +948,30 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+.chat-voice-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 12px 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--warn-bg, #fdf3e2);
+  color: var(--warn-fg, #a35b00);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.chat-voice-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+.chat-voice-note span {
+  flex: 1;
+}
+.chat .chat-voice-note button {
+  flex: none;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}

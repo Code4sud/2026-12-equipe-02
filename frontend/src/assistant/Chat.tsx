@@ -418,15 +418,42 @@ type Recognizer = {
   interimResults: boolean;
   continuous: boolean;
   onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void;
+  onstart: () => void;
   onend: () => void;
-  onerror: () => void;
+  onerror: (e: { error: string }) => void;
   start: () => void;
   stop: () => void;
+  abort: () => void;
 };
 const Speech = (
   window as unknown as { SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer }
 );
 const Recognition = Speech.SpeechRecognition || Speech.webkitSpeechRecognition;
+const WINDOWS_TIP = "Astuce : la dictée Windows marche partout, cliquez dans la zone de saisie puis appuyez sur Windows + H.";
+
+/** Message clair pour chaque échec de la dictée du navigateur. */
+function voiceError(code: string) {
+  switch (code) {
+    case "not-allowed":
+    case "NotAllowedError":
+    case "SecurityError":
+      return "Le micro est bloqué pour ce site. Cliquez sur le cadenas à gauche de l'adresse, autorisez le micro, puis réessayez.";
+    case "service-not-allowed":
+      return "Ce navigateur bloque son service de dictée (c'est le cas de Brave, par exemple). Utilisez Chrome ou Edge. " + WINDOWS_TIP;
+    case "audio-capture":
+    case "NotFoundError":
+    case "NotReadableError":
+      return "Aucun micro utilisable n'a été trouvé. Vérifiez qu'il est branché et qu'aucune autre application ne l'utilise.";
+    case "network":
+      return "Le service de dictée du navigateur est injoignable : il demande une connexion Internet (il passe par les serveurs de Google ou Microsoft). " + WINDOWS_TIP;
+    case "no-speech":
+      return "Je n'ai rien entendu. Cliquez sur le micro puis parlez tout de suite.";
+    case "language-not-supported":
+      return "Le français n'est pas pris en charge par la dictée de ce navigateur. " + WINDOWS_TIP;
+    default:
+      return "La dictée n'a pas pu démarrer (" + code + "). " + WINDOWS_TIP;
+  }
+}
 
 export function Chat({
   data,
@@ -446,6 +473,8 @@ export function Chat({
   const [busy, wait] = useState(false);
   const [listening, listen] = useState(false);
   const recognizer = useRef<Recognizer | null>(null);
+  const [voiceNote, setVoiceNote] = useState("");
+  useEffect(() => () => recognizer.current?.abort(), []);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const briefed = useRef(false);
@@ -573,31 +602,65 @@ export function Chat({
     }
   }
 
-  function dictate() {
-    if (!Recognition) return;
+  const sendRef = useRef(send);
+  sendRef.current = send;
+
+  async function dictate() {
     if (listening) {
       recognizer.current?.stop();
       return;
+    }
+    setVoiceNote("");
+    if (!Recognition) {
+      setVoiceNote(
+        "Ce navigateur ne propose pas la dictée (Firefox ou Safari, par exemple). Utilisez Chrome ou Edge. " + WINDOWS_TIP,
+      );
+      input.current?.focus();
+      return;
+    }
+    if (!window.isSecureContext) {
+      setVoiceNote("La dictée demande une adresse sécurisée : ouvrez l'application sur http://127.0.0.1:5180 ou http://localhost:5180.");
+      return;
+    }
+    // Demande l'accès au micro d'abord : l'erreur éventuelle est plus précise.
+    if (navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((t) => t.stop());
+      } catch (err) {
+        setVoiceNote(voiceError((err as DOMException).name || "inconnu"));
+        return;
+      }
     }
     const r = new Recognition();
     r.lang = "fr-FR";
     r.interimResults = true;
     r.continuous = false;
     let heard = "";
+    let failed = false;
+    r.onstart = () => listen(true);
     r.onresult = (e) => {
       heard = Array.from(e.results)
         .map((x) => x[0].transcript)
         .join(" ");
       ask(heard);
     };
+    r.onerror = (e) => {
+      failed = true;
+      listen(false);
+      if (e.error !== "aborted") setVoiceNote(voiceError(e.error));
+    };
     r.onend = () => {
       listen(false);
-      if (heard.trim().length >= 2) send(heard);
+      recognizer.current = null;
+      if (!failed && heard.trim().length >= 2) sendRef.current(heard);
     };
-    r.onerror = () => listen(false);
     recognizer.current = r;
-    r.start();
-    listen(true);
+    try {
+      r.start();
+    } catch (err) {
+      setVoiceNote(voiceError((err as DOMException).name || "inconnu"));
+    }
   }
 
   return (
@@ -708,6 +771,15 @@ export function Chat({
           </button>
         </div>
       )}
+      {voiceNote && (
+        <div className="chat-voice-note" role="alert">
+          <Mic size={14} />
+          <span>{voiceNote}</span>
+          <button type="button" aria-label="Fermer le message" onClick={() => setVoiceNote("")}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
       <form
         className="chat-input"
         onSubmit={(e) => {
@@ -730,17 +802,15 @@ export function Chat({
             }
           }}
         />
-        {Recognition && (
-          <button
-            type="button"
-            className={"chat-mic" + (listening ? " on" : "")}
-            aria-label={listening ? "Arrêter la dictée" : "Dicter la question"}
-            title={listening ? "Arrêter la dictée" : "Dicter la question"}
-            onClick={dictate}
-          >
-            {listening ? <Square size={14} /> : <Mic size={16} />}
-          </button>
-        )}
+        <button
+          type="button"
+          className={"chat-mic" + (listening ? " on" : "")}
+          aria-label={listening ? "Arrêter la dictée" : "Dicter la question"}
+          title={listening ? "Arrêter la dictée" : "Dicter la question"}
+          onClick={dictate}
+        >
+          {listening ? <Square size={14} /> : <Mic size={16} />}
+        </button>
         <button type="submit" aria-label="Envoyer" disabled={busy || question.trim().length < 2}>
           <Send size={16} />
         </button>

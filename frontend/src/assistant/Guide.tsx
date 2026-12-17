@@ -165,7 +165,7 @@ function features(store: string, other: string, central: boolean): Feature[] {
 const TIPS = [
   { icon: Lightbulb, text: "Enchaînez sans tout répéter : « Et pour MAG_02 ? », « Et pour 10 ? », « Le moins cher ? »." },
   { icon: Lightbulb, text: "Les fautes passent : « plaquete m 100 mag1 » est compris." },
-  { icon: Mic, text: "Cliquez sur le micro pour dicter votre question." },
+  { icon: Mic, text: "Cliquez sur le micro pour dicter (Chrome ou Edge), ou utilisez Windows + H dans la zone de saisie." },
   { icon: Lightbulb, text: "Les liens en bas des réponses ouvrent la bonne page, déjà filtrée." },
 ];
 
