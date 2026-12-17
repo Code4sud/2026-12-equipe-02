@@ -474,6 +474,8 @@ export function Chat({
   const [listening, listen] = useState(false);
   const recognizer = useRef<Recognizer | null>(null);
   const [voiceNote, setVoiceNote] = useState("");
+  const [micName, setMicName] = useState("");
+  const [micLevel, setMicLevel] = useState(0);
   useEffect(() => () => recognizer.current?.abort(), []);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -632,16 +634,54 @@ export function Chat({
       setVoiceNote("La dictée demande une adresse sécurisée : ouvrez l'application sur http://127.0.0.1:5180 ou http://localhost:5180.");
       return;
     }
-    // Demande l'accès au micro d'abord : l'erreur éventuelle est plus précise.
+    // Ouvre le micro nous-mêmes : erreur plus précise, nom du micro et jauge de niveau.
+    let stream: MediaStream | null = null;
+    let peak = 0;
+    let stopMeter = () => {};
     if (navigator.mediaDevices?.getUserMedia) {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        stream.getTracks().forEach((t) => t.stop());
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch (err) {
         setVoiceNote(voiceError((err as DOMException).name || "inconnu"));
         return;
       }
+      const track = stream.getAudioTracks()[0];
+      setMicName(track?.label || "micro par défaut");
+      try {
+        const audio = new AudioContext();
+        const analyser = audio.createAnalyser();
+        analyser.fftSize = 512;
+        audio.createMediaStreamSource(stream).connect(analyser);
+        const samples = new Uint8Array(analyser.fftSize);
+        let frame = 0;
+        let last = 0;
+        const tick = (now: number) => {
+          analyser.getByteTimeDomainData(samples);
+          let sum = 0;
+          for (const v of samples) sum += ((v - 128) / 128) ** 2;
+          const rms = Math.sqrt(sum / samples.length);
+          peak = Math.max(peak, rms);
+          if (now - last > 80) {
+            setMicLevel(Math.min(1, rms * 6));
+            last = now;
+          }
+          frame = requestAnimationFrame(tick);
+        };
+        frame = requestAnimationFrame(tick);
+        stopMeter = () => {
+          cancelAnimationFrame(frame);
+          audio.close().catch(() => {});
+        };
+      } catch {
+        /* jauge facultative */
+      }
     }
+    const release = () => {
+      stopMeter();
+      stream?.getTracks().forEach((t) => t.stop());
+      setMicLevel(0);
+      setMicName("");
+    };
     const r = new Recognition();
     r.lang = "fr-FR";
     r.interimResults = true;
@@ -658,17 +698,36 @@ export function Chat({
     r.onerror = (e) => {
       failed = true;
       listen(false);
-      if (e.error !== "aborted") setVoiceNote(voiceError(e.error));
+      if (e.error === "no-speech" && peak < 0.02)
+        setVoiceNote(
+          `Le micro « ${stream?.getAudioTracks()[0]?.label || "par défaut"} » ne capte aucun son. ` +
+            "Choisissez le bon micro (cadenas à gauche de l'adresse › Autorisations, ou Paramètres Windows › Son › Entrée) et vérifiez qu'il n'est pas coupé.",
+        );
+      else if (e.error !== "aborted") setVoiceNote(voiceError(e.error));
     };
     r.onend = () => {
+      const name = stream?.getAudioTracks()[0]?.label || "par défaut";
+      release();
       listen(false);
       recognizer.current = null;
-      if (!failed && heard.trim().length >= 2) sendRef.current(heard);
+      if (failed) return;
+      if (heard.trim().length >= 2) sendRef.current(heard);
+      else if (peak < 0.02)
+        setVoiceNote(
+          `Le micro « ${name} » ne capte aucun son. Choisissez le bon micro (cadenas à gauche de l'adresse › Autorisations, ` +
+            "ou Paramètres Windows › Son › Entrée) et vérifiez qu'il n'est pas coupé. " + WINDOWS_TIP,
+        );
+      else
+        setVoiceNote(
+          "Le micro capte bien du son, mais la dictée d'Edge n'a reconnu aucune phrase. Parlez juste après le clic, distinctement, " +
+            "et vérifiez qu'aucun VPN ou pare-feu ne bloque le service vocal. " + WINDOWS_TIP,
+        );
     };
     recognizer.current = r;
     try {
       r.start();
     } catch (err) {
+      release();
       setVoiceNote(voiceError((err as DOMException).name || "inconnu"));
     }
   }
@@ -779,6 +838,17 @@ export function Chat({
           <button type="button" onClick={() => update((s) => ({ ...s, cut: s.entries.length }))}>
             Oublier
           </button>
+        </div>
+      )}
+      {listening && (
+        <div className="chat-voice-live" role="status">
+          <Mic size={14} />
+          <span>
+            Parlez maintenant{micName ? ` · ${micName}` : ""}
+          </span>
+          <i className="chat-meter" aria-label="Niveau du micro">
+            <b style={{ width: Math.round(micLevel * 100) + "%" }} />
+          </i>
         </div>
       )}
       {voiceNote && (

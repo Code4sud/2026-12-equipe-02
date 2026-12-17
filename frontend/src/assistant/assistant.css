@@ -975,3 +975,36 @@
   color: inherit;
   cursor: pointer;
 }
+.chat-voice-live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--accent-bg, #eef3ff);
+  color: var(--accent-text, #1b5cff);
+  font-size: 12.5px;
+}
+.chat-voice-live span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-meter {
+  flex: none;
+  width: 90px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border, #dfe6ef);
+  overflow: hidden;
+}
+.chat-meter b {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ok, #0d7a53);
+  transition: width 0.08s linear;
+}
