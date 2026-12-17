@@ -155,8 +155,20 @@ def assistant(q: Chat, user=Depends(current)):
     data = read(user)
     if not data[1]:
         raise HTTPException(409, "Aucun stock actif disponible.")
+    def activity():
+        from .orders import visible as visible_orders
+        from .transfers import allowed
+        from .transfers import visible as visible_transfers
+
+        with engine.connect() as db:
+            rows = [dict(r) for r in db.execute(visible_transfers(user)).mappings()]
+            orders = [dict(r) for r in db.execute(visible_orders(user)).mappings()]
+        for r in rows:
+            r["actions"] = allowed(r, user)
+        return dict(transfers=rows, orders=orders)
+
     try:
-        return answer(data, user.store, q)
+        return answer(data, user.store, q, activity)
     except PermissionError:
         raise HTTPException(403, "Magasin non autorisé")
 

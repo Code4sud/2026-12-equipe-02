@@ -235,3 +235,38 @@ def test_comparisons(data):
     assert parts["intent"] == "comparaison" and "équivalentes" in parts["text"]
     with pytest.raises(PermissionError):
         ask(data, "Compare MAG_01 et MAG_02", scope="MAG_01")
+
+
+def activity():
+    quote = lambda saving: {"saving": saving, "fee": 8}
+    transfers = [
+        dict(id=1, donor="MAG_03", receiver="MAG_01", part="M101", qty=4, state="received", quote=quote("108"), timeline=[], actions=[]),
+        dict(id=2, donor="MAG_02", receiver="MAG_01", part="A500", qty=1, state="pending", quote=quote("16"),
+             timeline=[{"state": "pending", "actor": "admin", "site": "Central"}], actions=["accepted", "rejected"]),
+        dict(id=3, donor="MAG_01", receiver="MAG_02", part="A300", qty=2, state="shipped", quote=quote(None), timeline=[], actions=[]),
+    ]
+    orders = [dict(id=7, store="MAG_01", state="En attente", details={"offer": {"supplier": "F2", "part": "A200", "count": 2}})]
+    return lambda: dict(transfers=transfers, orders=orders)
+
+
+def test_tracking(data):
+    result = answer(data, None, Chat(question="Où en sont mes demandes ?"), activity())
+    assert result["intent"] == "suivi" and result["text"].startswith("1 demande(s) attendent votre action")
+    assert result["links"][0]["to"] == "/transferts?id=2"
+    one = answer(data, None, Chat(question="Où en est le transfert n°2 ?"), activity())
+    assert "accepter, refuser" in one["text"] and one["links"][0]["to"] == "/transferts?id=2"
+    assert answer(data, None, Chat(question="Livraison en 3 jours, où en sont mes transferts ?"), activity())["text"].startswith("1 demande")
+
+
+def test_savings(data):
+    result = answer(data, None, Chat(question="Combien a-t-on économisé grâce aux transferts ?"), activity())
+    assert result["intent"] == "economies" and "108 €" in result["text"] and "16 €" in result["text"]
+    assert ask(data, "Combien économiser ?", store="MAG_01", part="M100", qty=4)["intent"] == "recherche"
+
+
+def test_vehicle(data):
+    result = ask(data, "J'ai une V3 à réparer à MAG_01, qu'est-ce qu'on a ?")
+    assert result["intent"] == "vehicule" and result["table"]["columns"][0] == "Pièce"
+    assert "A200" in result["text"]
+    assert ask(data, "Pièces en rupture pour le V1 ?")["intent"] == "vehicule"
+    assert ask(data, "Quel fournisseur pour 4 M100 pour le V1 ?")["intent"] == "recherche"

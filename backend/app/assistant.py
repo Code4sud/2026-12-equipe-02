@@ -40,6 +40,9 @@ INTENTS = (
     "pourquoi",
     "scenario",
     "comparaison",
+    "suivi",
+    "economies",
+    "vehicule",
 )
 PART_INTENTS = {
     "stock", "recherche", "offres", "referentiel", "historique", "previsions", "action", "pourquoi", "scenario",
@@ -62,6 +65,9 @@ LABELS = {
     "pourquoi": "Explication",
     "scenario": "Simulation",
     "comparaison": "Comparaison",
+    "suivi": "Suivi des demandes",
+    "economies": "Économies réalisées",
+    "vehicule": "Par véhicule",
     "inconnu": "Question non reconnue",
 }
 VOCABULARY = set(
@@ -320,6 +326,9 @@ class Context:
     base_qty: int | None = None
     base_store: str = ""
     topic: str = ""
+    vehicle_explicit: bool = False
+    ticket: int | None = None
+    activity: object = None
 
 
 def normalize(question, data):
@@ -368,6 +377,20 @@ def local_intent(t):
         t,
     ):
         return "scenario"
+    if re.search(
+        r"(a[- ]t[- ]on|avons[- ]nous|on a|j'ai|ai[- ]je|nous avons|ont) (deja |vraiment )?econom|"
+        r"econom\w* realise|economies? (realisee|obtenue|faite)s?|achats? evites?|\broi\b|"
+        r"gains? (realise|obtenu)s?|\bimpact\b|rapporte",
+        t,
+    ):
+        return "economies"
+    if re.search(
+        r"ou en est|ou en sont|\bsuivi\b|statut (de|du|des)|mes (demandes|transferts|commandes)|"
+        r"demandes? en (attente|cours)|transferts? en (attente|cours)|commandes? en (attente|cours)|"
+        r"(a|en attente de) (valider|traiter)|m'attend|qu'est[- ]ce qui attend|\b(transfert|demande|commande) (n ?°?|no |numero |#)\s*\d+",
+        t,
+    ):
+        return "suivi"
     if re.search(
         r"briefing|point du jour|fais (moi )?le point|quoi de neuf|synthese|etat des lieux|resume (de )?(la )?situation|"
         r"situation (du jour|actuelle)|etat de la situation|etat des stocks|tableau de bord|^(et )?aujourd'hui",
@@ -547,6 +570,11 @@ def resolve(data, scope, q, oreus):
         v for l in data[2] for v in re.split(r"[|,;\s]+", l["vehicles"] or "") if v
     }
     vehicle = next((v for v in sorted(vehicles) if fold(v) in tokens(t)), "")
+    ctx.vehicle_explicit = bool(vehicle)
+    number = re.search(r"(?:\bn ?°|\bno\b\.?|\bnumero\b|#)\s*(\d{1,7})\b", t) or re.search(
+        r"\b(?:transfert|demande|commande)\s+(\d{1,7})\s*(?:\?|$)", t
+    )
+    ctx.ticket = int(number[1]) if number else None
     ctx.qty = find_qty(t, parts)
     ctx.months = find_months(t)
     ctx.days = find_days(t)
@@ -587,6 +615,8 @@ def resolve(data, scope, q, oreus):
         re.search(r"compar|\bvs\b|versus|differen|\bentre\b|mieux|plutot|\bou\b", t) or intent == "inconnu"
     ):
         intent = "comparaison"
+    if ctx.vehicle_explicit and not parts and intent in ("inconnu", "stock", "referentiel", "alertes", "recherche"):
+        intent = "vehicule"
     if intent == "inconnu" and parts:
         intent = "recherche" if ctx.qty else "stock"
     if intent == "pourquoi" and last:
@@ -1535,7 +1565,216 @@ def do_compare(data, scope, ctx):
     )
 
 
+TRANSFER_STATES = {
+    "pending": "en attente",
+    "accepted": "accepté",
+    "preparing": "en préparation",
+    "shipped": "expédié",
+    "received": "réceptionné",
+    "rejected": "refusé",
+    "cancelled": "annulé",
+}
+ACTION_LABELS = {
+    "accepted": "accepter",
+    "rejected": "refuser",
+    "cancelled": "annuler",
+    "preparing": "préparer",
+    "shipped": "expédier",
+    "received": "réceptionner",
+}
+
+
+def money(value):
+    try:
+        return D(str(value)) if value is not None else None
+    except InvalidOperation:
+        return None
+
+
+def load_activity(ctx):
+    if not callable(ctx.activity):
+        return None
+    return ctx.activity()
+
+
+def do_tracking(data, scope, ctx):
+    """État des transferts et commandes visibles par l'utilisateur."""
+    act = load_activity(ctx)
+    if act is None:
+        return reply(["Le suivi des demandes n'est pas disponible ici."], links=[link("Transferts", "/transferts")])
+    sites = set(ctx.stores)
+    items = [
+        r
+        for r in act["transfers"]
+        if (not sites or r["receiver"] in sites or r["donor"] in sites)
+        and (not ctx.parts or r["part"] in ctx.parts)
+    ]
+    items.sort(key=lambda r: -r["id"])
+    orders = [o for o in act["orders"] if not sites or o["store"] in sites]
+    if ctx.ticket:
+        row = next((r for r in items if r["id"] == ctx.ticket), None)
+        order = next((o for o in orders if o["id"] == ctx.ticket), None)
+        if row:
+            last = (row["timeline"] or [{}])[-1]
+            todo = [ACTION_LABELS.get(a, a) for a in row.get("actions", [])]
+            lines = [
+                f"Transfert n°{row['id']} : {row['qty']} × {name(data, row['part'])} de {row['donor']} vers {row['receiver']}, "
+                f"{TRANSFER_STATES.get(row['state'], row['state'])}."
+                + (f" Vous pouvez {', '.join(todo)}." if todo else ""),
+                f"Dernier événement : {TRANSFER_STATES.get(last.get('state'), last.get('state', '—'))} par {last.get('actor', '—')} ({last.get('site', '—')})"
+                + (f", motif : {last['reason']}" if last.get("reason") else "")
+                + ".",
+                f"{len(row['timeline'] or [])} étape(s) dans l'historique de la demande.",
+            ]
+            return reply(lines, None, [link(f"Ouvrir la demande n°{row['id']}", "/transferts", id=row["id"])], ["Quelles demandes attendent ma validation ?"])
+        if order:
+            offer = (order["details"] or {}).get("offer") or {}
+            lines = [
+                f"Commande n°{order['id']} pour {order['store']} : {order['state'].lower()}"
+                + (f", {offer.get('count', '?')} × {offer.get('part', '?')} chez {offer.get('supplier', '?')}" if offer else "")
+                + "."
+            ]
+            return reply(lines, None, [link(f"Ouvrir la commande n°{order['id']}", "/commandes", id=order["id"])])
+        return clarify(f"Aucune demande n°{ctx.ticket} visible avec votre compte.", ["Où en sont mes demandes ?"])
+    todo = [r for r in items if r.get("actions")]
+    running = [r for r in items if r["state"] in ("accepted", "preparing")]
+    shipped = [r for r in items if r["state"] == "shipped"]
+    pending = [r for r in items if r["state"] == "pending"]
+    waiting_orders = [o for o in orders if o["state"] == "En attente"]
+    head = (
+        f"{len(todo)} demande(s) attendent votre action{where(ctx)}, {len(pending)} transfert(s) en attente de réponse, "
+        f"{len(running)} en préparation, {len(shipped)} expédié(s) et {len(waiting_orders)} commande(s) fournisseur en attente de validation."
+    )
+    if not items and not orders:
+        head = f"Aucune demande de transfert ni commande{where(ctx)} pour le moment."
+    lines = [head]
+    for r in (todo + [r for r in items if r not in todo and r["state"] in ("pending", "accepted", "preparing", "shipped")])[:6]:
+        acts = [ACTION_LABELS.get(a, a) for a in r.get("actions", [])]
+        lines.append(
+            f"Transfert n°{r['id']} · {r['qty']} × {r['part']} · {r['donor']} → {r['receiver']} · "
+            f"{TRANSFER_STATES.get(r['state'], r['state'])}" + (f" · à vous de : {', '.join(acts)}" if acts else "") + "."
+        )
+    for o in waiting_orders[:3]:
+        offer = (o["details"] or {}).get("offer") or {}
+        lines.append(
+            f"Commande n°{o['id']} · {o['store']} · {offer.get('count', '?')} × {offer.get('part', '?')} chez {offer.get('supplier', '?')} · en attente de validation."
+        )
+    counts = defaultdict(int)
+    for r in items:
+        counts[TRANSFER_STATES.get(r["state"], r["state"])] += 1
+    links = []
+    if todo:
+        links.append(link(f"Traiter la demande n°{todo[0]['id']}", "/transferts", id=todo[0]["id"]))
+    links.append(link("Transferts intermagasins", "/transferts"))
+    if waiting_orders:
+        links.append(link("Commandes à valider", "/validations" if not scope else "/commandes"))
+    links.append(link("Boîte de réception", "/reception"))
+    return reply(
+        lines,
+        chart("Transferts par état", "nombre", sorted(counts.items())),
+        links,
+        ([f"Où en est le transfert n°{todo[0]['id']} ?"] if todo else []) + ["Combien a-t-on économisé grâce aux transferts ?"],
+    )
+
+
+def do_savings(data, scope, ctx):
+    """Achats évités par les transferts réceptionnés, en cours et possibles."""
+    from .cascade import opportunities
+
+    act = load_activity(ctx)
+    sites = set(ctx.stores)
+    items = [
+        r
+        for r in (act or {}).get("transfers", [])
+        if (not sites or r["receiver"] in sites) and (not ctx.parts or r["part"] in ctx.parts)
+    ]
+    done = [r for r in items if r["state"] == "received" and money((r["quote"] or {}).get("saving")) is not None]
+    running = [r for r in items if r["state"] in ("pending", "accepted", "preparing", "shipped") and money((r["quote"] or {}).get("saving")) is not None]
+    total = sum((money(r["quote"]["saving"]) for r in done), D(0))
+    potential = sum((money(r["quote"]["saving"]) for r in running), D(0))
+    rows = [r for r in analyse(data, scope) if not sites or r["store"] in sites]
+    gains = opportunities(data, rows)
+    left = sum((g["saving"] for g in gains), D(0))
+    if done:
+        head = f"{len(done)} transfert(s) réceptionné(s) ont évité {euro(total)} d'achats{where(ctx)}."
+    else:
+        head = f"Aucun transfert réceptionné pour l'instant{where(ctx)}, donc aucune économie encore réalisée."
+    if running:
+        head += f" {len(running)} transfert(s) en cours représentent {euro(potential)} de plus."
+    head += (
+        f" {len(gains)} opportunité(s) de transfert restent à saisir pour {euro(left)}."
+        if gains
+        else " Aucune autre opportunité de transfert détectée."
+    )
+    lines = [head]
+    by_store = defaultdict(D)
+    for r in done:
+        by_store[r["receiver"]] += money(r["quote"]["saving"])
+    lines += [f"{s} : {euro(v)} d'achats évités." for s, v in sorted(by_store.items())]
+    for g in gains[:3]:
+        lines.append(f"À saisir : {g['part']} de {g['donor']} vers {g['store']}, {euro(g['saving'])} d'achat évité.")
+    lines.append("Économie = prix de l'achat le mieux noté − frais d'expédition du transfert, au moment de la demande.")
+    links = [link("Transferts intermagasins", "/transferts")]
+    if gains:
+        g = gains[0]
+        links.append(link(f"Saisir l'opportunité {g['part']} → {g['store']}", "/recherche", store=g["store"], part=g["part"]))
+    graph = chart(
+        "Achats évités",
+        "eur",
+        [("Réalisées", total), ("En cours", potential), ("À saisir", left)],
+    )
+    return reply(lines, graph, links, ["Où en sont mes demandes ?", "Briefing du jour"])
+
+
+def do_vehicle(data, scope, ctx):
+    """Pièces compatibles avec un véhicule et leur disponibilité par magasin."""
+    v = ctx.vehicle
+    parts = sorted({l["part"] for l in data[2] if v in re.split(r"[|,;\s]+", l["vehicles"] or "")})
+    rows = [r for r in analyse(data, scope) if r["part"] in parts]
+    if ctx.critical or re.search(r"ruptur|manqu|critique|alerte", ctx.text):
+        shown = sorted({r["part"] for r in rows if r["status"] in ("Critique", "Élevée")})
+    else:
+        shown = parts
+    stores = sorted({r["store"] for r in rows})
+    labels = labels_of(data)
+    table_rows, graph_rows, missing = [], [], []
+    for p in shown:
+        sel = {r["store"]: r for r in rows if r["part"] == p}
+        total = sum(r["available"] for r in sel.values())
+        table_rows.append([f"{p} · {labels.get(p, '—')}"] + [str(sel[s]["available"]) if s in sel else "—" for s in stores] + [fr(total)])
+        graph_rows.append((p, total))
+        if ctx.store and sel.get(ctx.store) and not sel[ctx.store]["available"]:
+            missing.append(p)
+    available = sum(1 for _, n in graph_rows if n)
+    head = (
+        f"{len(shown)} pièce(s) compatible(s) avec le véhicule {v}{where(ctx)}"
+        + (" en alerte" if shown is not parts else "")
+        + f" : {available} disponible(s) {'dans le réseau' if not scope else 'dans votre magasin'}"
+        + (f", {len(missing)} en rupture à {ctx.store} ({', '.join(missing)})" if missing else "")
+        + "."
+    )
+    lines = [head] + [f"{r[0]} : {r[-1]} disponible(s) au total." for r in table_rows[:8]]
+    links = [link(f"Toutes les pièces du {v}", "/vehicules", store=ctx.store, vehicle=v)]
+    sugg = []
+    if missing:
+        links.append(link(f"Trouver {missing[0]} pour {ctx.store}", "/recherche", store=ctx.store, part=missing[0], vehicle=v))
+        sugg.append(f"Quelle solution pour {missing[0]} à {ctx.store} ?")
+    elif shown:
+        sugg.append(f"Quels équivalents pour {shown[0]} ?")
+    sugg.append(f"Pièces en rupture pour le {v} ?")
+    return reply(
+        lines,
+        chart("Disponible dans le réseau", "nombre", graph_rows[:8]),
+        links,
+        sugg,
+        table=dict(columns=["Pièce"] + stores + ["Total"], rows=table_rows[:12]) if table_rows else None,
+    )
+
+
 HANDLERS = dict(
+    suivi=do_tracking,
+    economies=do_savings,
+    vehicule=do_vehicle,
     pourquoi=do_why,
     scenario=do_scenario,
     comparaison=do_compare,
@@ -1556,7 +1795,7 @@ HANDLERS = dict(
 WRITABLE = set(INTENTS) - {"aide", "action"}
 
 
-def answer(data, scope, q) -> dict:
+def answer(data, scope, q, activity=None) -> dict:
     """Réponse calculée immédiate. Oreus n'interprète que si l'analyse locale échoue."""
     history = list(getattr(q, "history", []) or [])
     ctx = resolve(data, scope, q, None)
@@ -1574,6 +1813,7 @@ def answer(data, scope, q) -> dict:
             [f"Pour {s['id']}" for s in data[0]][:4],
         )
     elif ctx.intent in HANDLERS:
+        ctx.activity = activity
         result = HANDLERS[ctx.intent](data, scope, ctx)
     else:
         result = do_help(data, scope, ctx, unknown=ctx.intent != "aide")
