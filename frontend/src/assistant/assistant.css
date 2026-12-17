@@ -587,3 +587,21 @@
   background: #e7f7ef;
   color: #166534;
 }
+.chat-table th,
+.chat-table td {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.chat-action.done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  background: #e7f7ef;
+  border-color: #b7e4cc;
+  color: #166534;
+  font-size: 13px;
+}
+.chat-action.done a {
+  font-weight: 600;
+}

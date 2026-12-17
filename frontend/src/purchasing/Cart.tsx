@@ -91,7 +91,9 @@ export function AddButton({
   partner,
   kind,
   part,
+  onAdded,
 }: {
+  onAdded?: () => void;
   label?: string;
   query: Query;
   revision: string;
@@ -115,6 +117,7 @@ export function AddButton({
       });
       reloadActivity();
       show("ok");
+      onAdded?.();
     } catch (e) {
       if (e instanceof Confirmation) ask({ error: e, retry: add });
       else show(String(e));

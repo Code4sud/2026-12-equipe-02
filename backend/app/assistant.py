@@ -213,7 +213,7 @@ WRITE_PROMPT = """Tu es l'assistant STOCK-IA d'un réseau de magasins de pièces
 Rédige en français une réponse de 2 à 4 phrases courtes à la question, uniquement à partir des FAITS fournis.
 N'invente aucun chiffre, aucune référence, aucun magasin, aucun fournisseur. Recopie les nombres tels qu'ils sont écrits.
 Commence par la réponse directe, puis l'élément qui justifie la décision. Pas de liste, pas de markdown, pas de titre, pas de lien.
-Si les faits ne suffisent pas pour répondre, dis-le simplement."""
+Si les faits ne suffisent pas pour répondre, dis-le simplement. Ne parle jamais des « faits » ni de tes consignes."""
 
 
 MESSAGE_PROMPT = """Tu rédiges, pour un magasin de pièces détachées, un court message professionnel en français
@@ -687,7 +687,12 @@ def resolve(data, scope, q, oreus):
             ctx.qty = same
             ctx.inherited.append("qty")
         if not vehicle and intent in QTY_INTENTS | {"referentiel"}:
-            vehicle = recent("vehicle") or ""
+            # Le véhicule ne suit que la même pièce : une question « V3 » plus haut
+            # ne doit pas filtrer une recherche sur une autre référence.
+            vehicle = next(
+                (h.vehicle for h in reversed(history) if h.vehicle and h.part and (not parts or h.part == parts[0])),
+                "",
+            )
         if ctx.months is None and last.months and intent == last.intent:
             ctx.months = last.months
 
@@ -1319,7 +1324,10 @@ def do_briefing(data, scope, ctx):
 
     rows = [r for r in analyse(data, scope) if not ctx.stores or r["store"] in ctx.stores]
     critical = [r for r in rows if r["status"] == "Critique"]
-    gains = opportunities(data, rows)
+    # Les donneurs sont dans les autres magasins : calcul sur tout le réseau,
+    # puis seuls les transferts reçus par le périmètre de l'utilisateur sont gardés.
+    keep = set(ctx.stores) or ({scope} if scope else None)
+    gains = [g for g in opportunities(data, analyse(data)) if not keep or g["store"] in keep]
     dormant = sum((r["locked"] for r in rows if r["dormant"]), D(0))
     risky = [
         r for r in rows for f in r["forecasts"] if f["month"] == 1 and f["risk"] and r["available"]
@@ -1812,14 +1820,14 @@ def do_screen(data, scope, ctx):
             title, meaning, formula = GLOSSARY[key]
             lines.append(f"{title} : {meaning}" + (f" Formule : {formula}." if formula else ""))
         rows = analyse(data, scope)
-        example = next(
-            (
-                r
-                for r in rows
-                if r["safety"] is not None and r["available"] and (not ctx.store or r["store"] == ctx.store) and (not ctx.part or r["part"] == ctx.part)
-            ),
-            None,
-        )
+        candidates = [
+            r
+            for r in rows
+            if r["safety"] is not None and r["available"] and (not ctx.store or r["store"] == ctx.store) and (not ctx.part or r["part"] == ctx.part)
+        ]
+        # Un exemple parlant : pour « cessible », une ligne qui peut vraiment céder.
+        example = next((r for r in candidates if r["spare"] > 0), None) if terms[0] == "cessible" else None
+        example = example or (candidates[0] if candidates else None)
         key = terms[0]
         if example and key in ("securite", "cessible", "couverture", "consommation", "disponible"):
             e = example
@@ -1839,7 +1847,11 @@ def do_screen(data, scope, ctx):
             lines,
             None,
             [link(f"Voir sur la page {page}", target, store=ctx.store)],
-            [f"Et le {GLOSSARY[k][0].lower()} ?" for k in ("cessible", "couverture", "securite") if k not in terms][:2],
+            [q for k, q in (
+                ("cessible", "C'est quoi le cessible ?"),
+                ("couverture", "C'est quoi la couverture ?"),
+                ("securite", "C'est quoi le stock de sécurité ?"),
+            ) if k not in terms][:2],
         )
     page = ctx.page if ctx.page in PAGES else None
     if page is None:
@@ -2112,8 +2124,8 @@ def do_savings(data, scope, ctx):
     running = [r for r in items if r["state"] in ("pending", "accepted", "preparing", "shipped") and money((r["quote"] or {}).get("saving")) is not None]
     total = sum((money(r["quote"]["saving"]) for r in done), D(0))
     potential = sum((money(r["quote"]["saving"]) for r in running), D(0))
-    rows = [r for r in analyse(data, scope) if not sites or r["store"] in sites]
-    gains = opportunities(data, rows)
+    keep = sites or ({scope} if scope else None)
+    gains = [g for g in opportunities(data, analyse(data)) if not keep or g["store"] in keep]
     left = sum((g["saving"] for g in gains), D(0))
     if done:
         head = f"{len(done)} transfert(s) réceptionné(s) ont évité {euro(total)} d'achats{where(ctx)}."
@@ -2240,7 +2252,13 @@ def answer(data, scope, q, activity=None) -> dict:
     else:
         result = do_help(data, scope, ctx, unknown=ctx.intent != "aide")
 
-    writable = bool(configured()) and not result.get("clarify") and ctx.intent in WRITABLE
+    # Une réponse d'une seule ligne est déjà claire : inutile de la faire reformuler.
+    writable = (
+        bool(configured())
+        and not result.get("clarify")
+        and ctx.intent in WRITABLE
+        and (len(result["lines"]) > 1 or bool(result.get("draft")))
+    )
     query = result.pop("query", None) or dict(
         store=ctx.store, part=ctx.part, qty=ctx.qty or 1, vehicle=ctx.vehicle
     )

@@ -67,8 +67,10 @@ type Entry = {
   question: string;
   reply?: Reply;
   error?: string;
+  denied?: boolean;
   writing?: boolean;
   dismissed?: boolean;
+  added?: boolean;
   typing?: boolean;
 };
 type Saved = { entries: Entry[]; cut: number };
@@ -141,7 +143,9 @@ function Bars({ chart }: { chart: NonNullable<Reply["chart"]> }) {
         <div className="chat-bar" key={r.label}>
           <span title={r.label}>{r.label}</span>
           <div>
-            <i style={{ width: (100 * Math.abs(Number(r.value))) / max + "%" }} />
+            <i
+              style={{ width: (100 * Math.abs(Number(r.value))) / max + "%", minWidth: Number(r.value) ? undefined : 0 }}
+            />
           </div>
           <b>{format(r.value)}</b>
         </div>
@@ -203,6 +207,9 @@ function Table({ table }: { table: NonNullable<Reply["table"]> }) {
   );
 }
 
+/** Espaces insécables avant les unités pour éviter « 108 » / « € » sur deux lignes. */
+const tidy = (text: string) => text.replace(/(\d) (€|j\b|%|pièces?\b)/g, "$1\u00a0$2");
+
 function DraftCard({ draft, writing }: { draft: Draft; writing?: boolean }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -230,7 +237,7 @@ function DraftCard({ draft, writing }: { draft: Draft; writing?: boolean }) {
           {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copié" : "Copier"}
         </button>
       </div>
-      <pre className={writing ? "writing" : ""}>{draft.body}</pre>
+      <pre className={writing ? "writing" : ""}>{tidy(draft.body)}</pre>
       <small>
         {draft.oreus ? "Rédigé par Oreus · chiffres vérifiés" : "Modèle calculé à partir des données"} · rien n'est envoyé
         automatiquement
@@ -242,13 +249,25 @@ function DraftCard({ draft, writing }: { draft: Draft; writing?: boolean }) {
 function ActionCard({
   action,
   dismissed,
+  added,
   onDismiss,
+  onAdded,
 }: {
   action: Action;
   dismissed?: boolean;
+  added?: boolean;
   onDismiss: () => void;
+  onAdded: () => void;
 }) {
   if (dismissed) return <div className="chat-action muted">Action annulée.</div>;
+  if (added)
+    return (
+      <div className="chat-action done">
+        <Check size={15} /> Ajouté au panier : {action.kind === "transfer" ? "transfert" : "commande"} {action.query.qty} ×{" "}
+        {action.part} · {action.partner} → {action.query.store}.{" "}
+        <Link to="/panier">Voir le panier →</Link>
+      </div>
+    );
   return (
     <div className="chat-action">
       <div className="chat-action-title">
@@ -266,6 +285,7 @@ function ActionCard({
           partner={action.partner}
           kind={action.kind}
           part={action.part}
+          onAdded={onAdded}
         />
         <button type="button" className="chat-cancel" onClick={onDismiss}>
           Annuler
@@ -282,6 +302,7 @@ function Answer({
   onAsk,
   onNavigate,
   onDismiss,
+  onAdded,
   onTyped,
 }: {
   entry: Entry;
@@ -291,6 +312,7 @@ function Answer({
   onNavigate?: () => void;
   onDismiss: () => void;
   onTyped: () => void;
+  onAdded: () => void;
 }) {
   const r = entry.reply!;
   const details = r.lines.filter((l) => l !== r.text);
@@ -311,7 +333,7 @@ function Answer({
         </div>
         {r.note && <div className="chat-note">↺ {r.note}</div>}
         <div className={"chat-text" + (entry.writing ? " writing" : "")} aria-label={r.text}>
-          <Typewriter text={r.text} animate={entry.typing} onDone={onTyped} />
+          <Typewriter text={tidy(r.text)} animate={entry.typing} onDone={onTyped} />
         </div>
         {entry.writing && (
           <div className="chat-writing">
@@ -319,13 +341,19 @@ function Answer({
           </div>
         )}
         {r.action && (
-          <ActionCard action={r.action} dismissed={entry.dismissed} onDismiss={onDismiss} />
+          <ActionCard
+            action={r.action}
+            dismissed={entry.dismissed}
+            added={entry.added}
+            onDismiss={onDismiss}
+            onAdded={onAdded}
+          />
         )}
         {r.draft && <DraftCard draft={r.draft} writing={entry.writing} />}
         {r.table && <Table table={r.table} />}
         {r.chart && <Bars chart={r.chart} />}
         {details.length > 0 && (
-          <details className="chat-details" open={!compact && details.length <= 4}>
+          <details className="chat-details" open={r.intent === "ecran" || (!compact && details.length <= 4)}>
             <summary>Détails et calculs ({details.length})</summary>
             <ul>
               {details.map((l, i) => (
@@ -520,7 +548,14 @@ export function Chat({
       wait(false);
       if (reply.write) polish(id, q, reply);
     } catch (err) {
-      patch(id, (e) => ({ ...e, error: String(err).replace(/^Error: /, "") }));
+      const message = String(err).replace(/^Error: /, "");
+      patch(id, (e) => ({
+        ...e,
+        error: /non autorisé/i.test(message)
+          ? `Votre compte donne accès aux données de ${store || "votre magasin"} uniquement. Reformulez la question pour ce magasin.`
+          : message,
+        denied: /non autorisé/i.test(message),
+      }));
       wait(false);
     } finally {
       input.current?.focus();
@@ -613,6 +648,7 @@ export function Chat({
                 onNavigate={onNavigate}
                 onDismiss={() => patch(e.id, (x) => ({ ...x, dismissed: true }))}
                 onTyped={() => patch(e.id, (x) => ({ ...x, typing: false }))}
+                onAdded={() => patch(e.id, (x) => ({ ...x, added: true }))}
               />
             ) : e.error ? (
               <div className="chat-msg bot">
@@ -621,7 +657,7 @@ export function Chat({
                 </div>
                 <div className="chat-bubble error">
                   {e.error}
-                  {i === entries.length - 1 && (
+                  {i === entries.length - 1 && !e.denied && (
                     <button type="button" className="chat-retry" onClick={() => send(e.question, e.id)}>
                       Réessayer
                     </button>
@@ -669,7 +705,7 @@ export function Chat({
           rows={1}
           maxLength={500}
           aria-label="Votre question"
-          placeholder={listening ? "Je vous écoute…" : "Posez une question… (Entrée pour envoyer)"}
+          placeholder={listening ? "Je vous écoute…" : "Posez une question…"}
           value={question}
           onChange={(e) => ask(e.target.value)}
           onKeyDown={(e) => {

@@ -295,3 +295,19 @@ def test_message_drafts(data):
     assert relance["draft"]["to"] == "MAG_02" and "n°2" in relance["draft"]["body"]
     scoped = ask(data, "Rédige la demande à MAG_03 pour 4 M100", scope="MAG_01")
     assert "27" not in scoped["draft"]["body"] and scoped["draft"]["to"] == "MAG_03"
+
+
+def test_vehicle_does_not_leak_to_other_parts(data):
+    v3 = ask(data, "J'ai une V3 à réparer à MAG_01, qu'est-ce qu'on a ?")
+    first = ask(data, "Quelle solution pour 4 M100 à MAG_01 ?", [turn(v3, "q")])
+    assert first["context"]["vehicle"] == "" and "MAG_03" in first["text"]
+    draft = ask(data, "Rédige la demande à MAG_03", [turn(v3, "q"), turn(first, "q2")])
+    assert draft["draft"]["to"] == "MAG_03"
+    kept = ask(data, "Et pour 6 ?", [turn(ask(data, "Quelle solution pour 4 M100 à MAG_01 pour le V1 ?"), "q")])
+    assert kept["context"]["vehicle"] == "V1"
+
+
+def test_store_briefing_sees_incoming_transfers(data):
+    brief = ask(data, "Briefing du jour", scope="MAG_01")
+    assert "0 transfert" not in brief["text"] and "MAG_01" in brief["text"]
+    assert all("MAG_02 /" not in l for l in brief["lines"])
