@@ -618,6 +618,16 @@ export function Chat({
       input.current?.focus();
       return;
     }
+    // Brave expose l'API mais ne fournit pas le service : l'erreur serait « network ».
+    const brave = (navigator as Navigator & { brave?: { isBrave: () => Promise<boolean> } }).brave;
+    if (brave && (await brave.isBrave().catch(() => false))) {
+      setVoiceNote(
+        "Brave ne fournit pas de service de dictée. Ouvrez l'application dans Edge ou Chrome pour utiliser le micro. " +
+          WINDOWS_TIP,
+      );
+      input.current?.focus();
+      return;
+    }
     if (!window.isSecureContext) {
       setVoiceNote("La dictée demande une adresse sécurisée : ouvrez l'application sur http://127.0.0.1:5180 ou http://localhost:5180.");
       return;
