@@ -55,6 +55,14 @@ Une solution porte sur une seule source couvrant la quantité. Les quantités fo
 
 Licence MIT, voir LICENSE. Les données confidentielles des organisateurs sont exclues de la livraison.
 
+## Assistant IA
+
+La bulle en bas à droite ouvre l’assistant sur toutes les pages. La page **Assistant IA** affiche la même conversation en plein écran. L’assistant répond sur le stock, la solution d’approvisionnement, les offres fournisseurs, les équivalences, les sorties passées, les ruptures, les dormants, les surstocks et les prévisions. Il garde le contexte des six derniers échanges, ce qui permet d’enchaîner avec « et pour MAG_02 ? » ou « et à 6 mois ? ». Chaque réponse se termine par des liens vers l’écran concerné, déjà filtré, et par des questions de suivi.
+
+À l’ouverture, l’assistant présente le briefing du jour : articles critiques, transferts qui évitent un achat, valeur dormante. Il tolère les fautes de frappe (« plaquete », « m 100 », « mag1 ») et accepte la dictée vocale dans les navigateurs compatibles. Les demandes « ajoute-le au panier », « commande chez F2 » ou « demande le transfert depuis MAG_03 » affichent une carte de confirmation. Rien n’est ajouté au panier sans clic, et le panier revérifie la proposition.
+
+Les chiffres sont toujours calculés localement et la réponse calculée s’affiche immédiatement. Avec Oreus configuré, une question que l’analyse locale ne comprend pas est interprétée avec l’historique, puis chaque réponse est reformulée en arrière-plan à partir des seuls faits calculés. Un texte qui cite un nombre absent de ces faits est rejeté au profit de la réponse calculée. `OREUS_BASE_URL` accepte `https://app.oreus.ai` ou l’URL complète se terminant par `/api/v1/external/inference`.
+
 ## Trouver une pièce et passer une commande interne
 
 Dans **Par véhicule**, choisir le magasin et l’identifiant du véhicule. La liste complète est filtrable par référence, désignation ou fabricant. Choisir **Comparer et commander**, renseigner la quantité puis cliquer sur **Comparer**. Le niveau 3 propose un bouton de commande pour chaque offre. Vérifier la référence, le minimum, le montant HT et la recommandation de la cascade avant confirmation.

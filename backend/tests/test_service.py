@@ -12,7 +12,7 @@ from app.assistant import answer
 from app.cascade import rank, solve
 from app.db import snapshot
 from app.importer import ingest
-from app.schemas import Question
+from app.schemas import Chat
 from app.tables import meta
 
 demo = Path(os.getenv("DEMO_DIR", "/demo"))
@@ -92,9 +92,11 @@ def test_question(db, monkeypatch):
         raise httpx.TimeoutException("timeout")
 
     monkeypatch.setattr(httpx, "post", fail)
-    q = Question(store="MAG_01", part="M100", qty=4, question="Combien économiser ?")
+    q = Chat(store="MAG_01", part="M100", qty=4, question="Combien économiser ?")
     a = answer(snapshot(db), None, q)
-    assert "indisponible" in a["status"] and a["solution"]["choice"] == "Transfert"
+    assert a["status"] == "Analyse locale" and a["solution"]["choice"] == "Transfert"
+    q = Chat(question="Fais un truc avec le machin")
+    assert "indisponible" in answer(snapshot(db), None, q)["status"]
 
 
 def test_forecast():
@@ -123,19 +125,12 @@ def test_import(db, tmp_path):
 
 
 def test_free_text(db):
-    from app.assistant import interpret
+    from app.assistant import answer
 
-    q = Question(
-        store="MAG_03",
-        part="A200",
-        qty=1,
-        question="Quel fournisseur pour 4 pièces M100 à MAG_01 ?",
-    )
-    parsed = interpret(snapshot(db), q)
-    assert (parsed.store, parsed.part, parsed.qty) == ("MAG_01", "M100", 4)
-    q.question = "Comparer MAG_01 et MAG_02"
-    with pytest.raises(ValueError):
-        interpret(snapshot(db), q)
+    q = Chat(store="MAG_03", part="A200", question="Quel fournisseur pour 4 pièces M100 à MAG_01 ?")
+    a = answer(snapshot(db), None, q)
+    assert a["query"] == dict(store="MAG_01", part="M100", qty=4, vehicle="")
+    assert a["intent"] == "recherche" and a["solution"]["choice"] == "Transfert"
 
 
 def test_no_fabricated_answer(monkeypatch):
@@ -154,8 +149,8 @@ def test_no_fabricated_answer(monkeypatch):
         )
 
     monkeypatch.setattr(httpx, "post", reply)
-    intent, status = classify("Quel stock ?")
-    assert intent == "recherche" and "locale" in status
+    extraction, status, _ = classify("Quel stock ?")
+    assert extraction is None and "locale" in status
 
 
 def test_safety_and_dormancy():
@@ -191,15 +186,15 @@ def test_import_rollback(db, tmp_path):
 
 def test_critical_articles(db):
     data = snapshot(db)
-    q = Question(
-        store="MAG_01", part="A200", qty=1, question="Quel articles sont critiques"
-    )
-    expected = [r for r in analyse(data) if r["status"] == "Critique"]
-    assert expected and answer(data, None, q)["rows"] == expected
+    q = Chat(question="Quel articles sont critiques")
+    key = lambda r: (r["store"], r["part"])
+    rows = lambda scope: sorted(answer(data, scope, q)["rows"], key=key)
+    expected = sorted((r for r in analyse(data) if r["status"] == "Critique"), key=key)
+    assert expected and rows(None) == expected
     local = [r for r in expected if r["store"] == "MAG_01"]
-    assert answer(data, "MAG_01", q)["rows"] == [dict(r, targets=[]) for r in local]
+    assert rows("MAG_01") == [dict(r, targets=[]) for r in local]
     q.question = "Quels articles sont critiques à MAG_01 ?"
-    assert answer(data, None, q)["rows"] == local
+    assert rows(None) == local
 
 
 @pytest.mark.parametrize("code, expected", [(422, "budget"), (404, "agent")])
@@ -225,6 +220,6 @@ def test_oreus_refusal(monkeypatch, code, expected):
         )
 
     monkeypatch.setattr(httpx, "post", denied)
-    intent, status = classify("Quel fournisseur choisir ?")
-    assert intent == "recherche"
+    extraction, status, _ = classify("Quel fournisseur choisir ?")
+    assert extraction is None
     assert expected in status and "locale" in status and "private" not in status

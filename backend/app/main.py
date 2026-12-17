@@ -13,12 +13,12 @@ from sqlalchemy import select
 
 from . import administration as management
 from .analysis import analyse
-from .assistant import answer, interpret, models
+from .assistant import answer, models, rewrite
 from .cascade import opportunities
 from .db import engine, log, snapshot
 from .importer import ingest
 from .proposals import proposal, resolve_part
-from .schemas import Approval, Login, Question, Request
+from .schemas import Approval, Chat, Login, Request, Rewrite
 from .security import admin, authenticate, current, hasher, session_user
 from .tables import profiles, stores, users
 from .transfers import ensure_import_allowed
@@ -151,16 +151,21 @@ def approve(q: Approval, user=Depends(current)):
 
 
 @router.post("/assistant")
-def assistant(q: Question, user=Depends(current)):
-    data = read(user, q)
+def assistant(q: Chat, user=Depends(current)):
+    data = read(user)
+    if not data[1]:
+        raise HTTPException(409, "Aucun stock actif disponible.")
     try:
-        q = interpret(data, q)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc))
-    if user.store and user.store != q.store:
+        return answer(data, user.store, q)
+    except PermissionError:
         raise HTTPException(403, "Magasin non autorisé")
-    resolve_part(data, q)
-    return answer(data, user.store, q)
+
+
+@router.post("/assistant/write")
+def assistant_write(body: Rewrite, user=Depends(current)):
+    if any(len(f) > 600 for f in body.facts):
+        raise HTTPException(422, "Faits trop longs")
+    return rewrite(body.question, body.context, body.facts)
 
 
 class ImportConfirmation(BaseModel):

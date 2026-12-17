@@ -33,6 +33,7 @@ import {
 import { Dashboard } from "./Dashboard";
 import { Listing } from "./Views";
 import { Search } from "./Search";
+import { Chat, ChatWidget } from "./assistant/Chat";
 import { api, Inventory, euro } from "./api";
 import { Vehicles, Orders } from "./purchasing/Purchasing";
 import "./style.css";
@@ -517,9 +518,9 @@ function App() {
                 />
               )}
             </>
-          ) : ["recherche", "assistant", "transferts", "fournisseurs"].includes(
-              page,
-            ) ? (
+          ) : page === "assistant" ? (
+            <Chat data={data} store={store} />
+          ) : ["recherche", "transferts", "fournisseurs"].includes(page) ? (
             <>
               {page === "transferts" && (
                 <>
@@ -535,11 +536,7 @@ function App() {
                   vérifient si cet achat peut être évité.
                 </article>
               )}
-              <Search
-                key={location.key}
-                data={data}
-                chat={page === "assistant"}
-              />
+              <Search key={location.key} data={data} chat={false} />
             </>
           ) : page === "previsions" ? (
             <Previsions data={data} />
@@ -556,6 +553,7 @@ function App() {
           )}
         </section>
       </main>
+      {page !== "assistant" && <ChatWidget data={data} store={store} />}
     </>
   );
 }

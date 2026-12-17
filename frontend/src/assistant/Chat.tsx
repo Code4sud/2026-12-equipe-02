@@ -1,0 +1,609 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import {
+  ArrowRight,
+  Bot,
+  Mic,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  X,
+} from "lucide-react";
+import { api, euro, num, Inventory, Query, Row, Solution } from "../api";
+import { Result } from "../Search";
+import { AddButton } from "../purchasing/Cart";
+import "./assistant.css";
+
+type Context = {
+  intent: string;
+  store: string;
+  part: string;
+  qty: number | null;
+  vehicle: string;
+  months: number | null;
+};
+type Action = {
+  kind: "order" | "transfer";
+  partner: string;
+  part: string;
+  query: Query;
+  revision: string;
+};
+export type Reply = {
+  intent: string;
+  label: string;
+  status: string;
+  text: string;
+  source: "oreus" | "local";
+  tokens: number | null;
+  note: string;
+  as_of: string | null;
+  query: Query;
+  context: Context;
+  lines: string[];
+  chart: {
+    title: string;
+    unit: "eur" | "nombre" | "jours";
+    rows: { label: string; value: number }[];
+  } | null;
+  links: { label: string; to: string }[];
+  suggestions: string[];
+  write?: boolean;
+  action?: Action;
+  solution?: Solution;
+  rows?: Row[];
+  clarify?: boolean;
+};
+type Entry = {
+  id: string;
+  question: string;
+  reply?: Reply;
+  error?: string;
+  writing?: boolean;
+  dismissed?: boolean;
+};
+type Saved = { entries: Entry[]; cut: number };
+
+const MEMORY = 6;
+const KEEP = 40;
+const BRIEFING = "Briefing du jour";
+const key = (login: string) => "stock-ia-assistant:" + login;
+
+function load(login: string): Saved {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key(login)) || "");
+    if (Array.isArray(saved.entries)) return saved;
+  } catch {
+    /* conversation absente ou illisible */
+  }
+  return { entries: [], cut: 0 };
+}
+
+function save(login: string, value: Saved) {
+  const entries = value.entries
+    .slice(-KEEP)
+    .map((e) => (e.reply ? { ...e, writing: false, reply: { ...e.reply, rows: undefined } } : e));
+  const cut = Math.max(0, value.cut - (value.entries.length - entries.length));
+  try {
+    localStorage.setItem(key(login), JSON.stringify({ entries, cut }));
+  } catch {
+    /* quota dépassé : la conversation reste en mémoire */
+  }
+}
+
+/** Conversation partagée entre la bulle flottante et la page Assistant. */
+function useConversation(login: string) {
+  const [state, set] = useState<Saved>(() => load(login));
+  const latest = useRef(state);
+  useEffect(() => {
+    const sync = (e: Event) => {
+      if (e instanceof CustomEvent && e.detail === latest) return;
+      latest.current = load(login);
+      set(latest.current);
+    };
+    window.addEventListener("assistant-updated", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("assistant-updated", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, [login]);
+  const update = (change: (s: Saved) => Saved) => {
+    latest.current = change(latest.current);
+    set(latest.current);
+    save(login, latest.current);
+    window.dispatchEvent(new CustomEvent("assistant-updated", { detail: latest }));
+  };
+  return [state, update, latest] as const;
+}
+
+function Bars({ chart }: { chart: NonNullable<Reply["chart"]> }) {
+  const max = Math.max(1, ...chart.rows.map((r) => Math.abs(Number(r.value))));
+  const format = (v: number) =>
+    chart.unit === "eur"
+      ? euro(v)
+      : chart.unit === "jours"
+        ? num(Math.round(Number(v))) + " j"
+        : num(v);
+  return (
+    <figure className="chat-chart">
+      <figcaption>{chart.title}</figcaption>
+      {chart.rows.map((r) => (
+        <div className="chat-bar" key={r.label}>
+          <span title={r.label}>{r.label}</span>
+          <div>
+            <i style={{ width: (100 * Math.abs(Number(r.value))) / max + "%" }} />
+          </div>
+          <b>{format(r.value)}</b>
+        </div>
+      ))}
+    </figure>
+  );
+}
+
+function ActionCard({
+  action,
+  dismissed,
+  onDismiss,
+}: {
+  action: Action;
+  dismissed?: boolean;
+  onDismiss: () => void;
+}) {
+  if (dismissed) return <div className="chat-action muted">Action annulée.</div>;
+  return (
+    <div className="chat-action">
+      <div className="chat-action-title">
+        <ShieldCheck size={15} /> Confirmation requise
+      </div>
+      <div className="chat-action-summary">
+        {action.kind === "transfer" ? "Transfert" : "Commande"} · {action.query.qty} ×{" "}
+        {action.part} · {action.partner} → {action.query.store}
+      </div>
+      <div className="chat-action-buttons">
+        <AddButton
+          label="Confirmer l’ajout au panier"
+          query={action.query}
+          revision={action.revision}
+          partner={action.partner}
+          kind={action.kind}
+          part={action.part}
+        />
+        <button type="button" className="chat-cancel" onClick={onDismiss}>
+          Annuler
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Answer({
+  entry,
+  last,
+  compact,
+  onAsk,
+  onNavigate,
+  onDismiss,
+}: {
+  entry: Entry;
+  last: boolean;
+  compact: boolean;
+  onAsk: (q: string) => void;
+  onNavigate?: () => void;
+  onDismiss: () => void;
+}) {
+  const r = entry.reply!;
+  const details = r.lines.filter((l) => l !== r.text);
+  return (
+    <div className="chat-msg bot">
+      <div className="chat-avatar" aria-hidden>
+        <Bot size={16} />
+      </div>
+      <div className="chat-bubble">
+        <div className="chat-meta">
+          <span className={"chat-tag " + r.intent}>{r.label}</span>
+          {r.source === "oreus" && (
+            <span className="chat-tag oreus" title={r.status}>
+              <Sparkles size={11} /> Rédigé par Oreus · chiffres vérifiés
+            </span>
+          )}
+          {r.as_of && <span>Données du {new Date(r.as_of).toLocaleDateString("fr-FR")}</span>}
+        </div>
+        {r.note && <div className="chat-note">↺ {r.note}</div>}
+        <div className={"chat-text" + (entry.writing ? " writing" : "")}>{r.text}</div>
+        {entry.writing && (
+          <div className="chat-writing">
+            <Sparkles size={12} /> Oreus reformule la réponse…
+          </div>
+        )}
+        {r.action && (
+          <ActionCard action={r.action} dismissed={entry.dismissed} onDismiss={onDismiss} />
+        )}
+        {r.chart && <Bars chart={r.chart} />}
+        {details.length > 0 && (
+          <details className="chat-details" open={!compact && details.length <= 4}>
+            <summary>Détails et calculs ({details.length})</summary>
+            <ul>
+              {details.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+            <small>
+              {r.status}
+              {r.tokens ? ` · ${r.tokens} jetons` : ""}
+            </small>
+          </details>
+        )}
+        {r.solution && !r.action && (
+          <details className="chat-details chat-actions">
+            <summary>Agir depuis la conversation : panier, transfert, commande</summary>
+            <Result
+              allow={false}
+              message={{
+                question: entry.question,
+                query: r.query,
+                intent: "recherche",
+                status: r.status,
+                solution: r.solution,
+              }}
+            />
+          </details>
+        )}
+        {r.links.length > 0 && (
+          <div className="chat-links">
+            {r.links.map((l) => (
+              <Link key={l.to + l.label} to={l.to} onClick={onNavigate}>
+                {l.label} <ArrowRight size={13} />
+              </Link>
+            ))}
+          </div>
+        )}
+        {last && r.suggestions.length > 0 && (
+          <div className="chat-chips">
+            {r.suggestions.map((s) => (
+              <button type="button" key={s} onClick={() => onAsk(s)}>
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type Recognizer = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void;
+  onend: () => void;
+  onerror: () => void;
+  start: () => void;
+  stop: () => void;
+};
+const Speech = (
+  window as unknown as { SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer }
+);
+const Recognition = Speech.SpeechRecognition || Speech.webkitSpeechRecognition;
+
+export function Chat({
+  data,
+  store,
+  compact = false,
+  onNavigate,
+  onClose,
+}: {
+  data: Inventory;
+  store: string;
+  compact?: boolean;
+  onNavigate?: () => void;
+  onClose?: () => void;
+}) {
+  const [{ entries, cut }, update, latest] = useConversation(data.user.login);
+  const [question, ask] = useState("");
+  const [busy, wait] = useState(false);
+  const [listening, listen] = useState(false);
+  const recognizer = useRef<Recognizer | null>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const briefed = useRef(false);
+  const location = useLocation();
+  const pagePart = new URLSearchParams(location.search).get("part") || "";
+
+  const starters = useMemo(() => {
+    const critical = data.rows.find((r) => r.status === "Critique");
+    return [
+      BRIEFING,
+      "Quelles sont les ruptures critiques ?",
+      critical
+        ? `Quelle solution pour 4 ${critical.part} à ${critical.store} ?`
+        : "Quel fournisseur choisir ?",
+      "Quels stocks dorment depuis 6 mois ?",
+      "Que sais-tu faire ?",
+    ];
+  }, [data]);
+
+  useEffect(() => {
+    log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" });
+  }, [entries.length, busy]);
+  useEffect(() => {
+    input.current?.focus();
+    if (!briefed.current && !latest.current.entries.length) {
+      briefed.current = true;
+      send(BRIEFING);
+    }
+    return () => recognizer.current?.stop();
+  }, []);
+
+  const context = [...entries.slice(cut)].reverse().find((e) => e.reply)?.reply?.context;
+  const patch = (id: string, change: (e: Entry) => Entry) =>
+    update((s) => ({ ...s, entries: s.entries.map((e) => (e.id === id ? change(e) : e)) }));
+
+  async function polish(id: string, q: string, reply: Reply) {
+    patch(id, (e) => ({ ...e, writing: true }));
+    try {
+      const context = Object.fromEntries(
+        Object.entries(reply.context).filter(([, v]) => v !== null && v !== ""),
+      );
+      const written = await api<{ text: string | null; status: string; tokens: number | null }>(
+        "assistant/write",
+        { question: q, context, facts: reply.lines.slice(0, 14) },
+      );
+      patch(id, (e) =>
+        e.reply
+          ? {
+              ...e,
+              writing: false,
+              reply: {
+                ...e.reply,
+                status: written.status,
+                tokens: (e.reply.tokens || 0) + (written.tokens || 0) || null,
+                ...(written.text ? { text: written.text, source: "oreus" as const } : {}),
+              },
+            }
+          : e,
+      );
+    } catch {
+      patch(id, (e) => ({ ...e, writing: false }));
+    }
+  }
+
+  async function send(text: string, retry?: string) {
+    const q = text.trim();
+    if (q.length < 2 || busy) return;
+    const base = latest.current.entries.filter((e) => e.id !== retry);
+    const start = latest.current.cut;
+    const history = base
+      .slice(start)
+      .filter((e) => e.reply)
+      .slice(-MEMORY)
+      .map((e) =>
+        Object.fromEntries(
+          Object.entries({ question: e.question.slice(0, 500), ...e.reply!.context }).filter(
+            ([, v]) => v !== null && v !== "",
+          ),
+        ),
+      );
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    update((s) => ({ ...s, entries: [...base, { id, question: q }] }));
+    ask("");
+    wait(true);
+    try {
+      const reply = await api<Reply>("assistant", { question: q, history, store, part: pagePart });
+      patch(id, (e) => ({ ...e, reply }));
+      wait(false);
+      if (reply.write) polish(id, q, reply);
+    } catch (err) {
+      patch(id, (e) => ({ ...e, error: String(err).replace(/^Error: /, "") }));
+      wait(false);
+    } finally {
+      input.current?.focus();
+    }
+  }
+
+  function dictate() {
+    if (!Recognition) return;
+    if (listening) {
+      recognizer.current?.stop();
+      return;
+    }
+    const r = new Recognition();
+    r.lang = "fr-FR";
+    r.interimResults = true;
+    r.continuous = false;
+    let heard = "";
+    r.onresult = (e) => {
+      heard = Array.from(e.results)
+        .map((x) => x[0].transcript)
+        .join(" ");
+      ask(heard);
+    };
+    r.onend = () => {
+      listen(false);
+      if (heard.trim().length >= 2) send(heard);
+    };
+    r.onerror = () => listen(false);
+    recognizer.current = r;
+    r.start();
+    listen(true);
+  }
+
+  return (
+    <div className={"chat" + (compact ? " compact" : "")}>
+      <div className="chat-head">
+        <div className="chat-avatar" aria-hidden>
+          <Bot size={18} />
+        </div>
+        <div>
+          <b>Assistant STOCK-IA</b>
+          <small>{store ? store + " · " : ""}Chiffres calculés sur les données du stock</small>
+        </div>
+        <button
+          type="button"
+          className="chat-icon"
+          title="Nouvelle conversation"
+          aria-label="Nouvelle conversation"
+          disabled={!entries.length || busy}
+          onClick={() => update(() => ({ entries: [], cut: 0 }))}
+        >
+          <RotateCcw size={16} />
+        </button>
+        {onClose && (
+          <button type="button" className="chat-icon" aria-label="Fermer l’assistant" onClick={onClose}>
+            <X size={18} />
+          </button>
+        )}
+      </div>
+      <div className="chat-log" ref={log} aria-live="polite">
+        {!entries.length && (
+          <div className="chat-empty">
+            <Bot size={34} />
+            <b>Bonjour, que cherchez-vous ?</b>
+            <p>
+              Stock, solution d’approvisionnement, fournisseurs, équivalences, ruptures, dormants ou
+              prévisions. Je garde le fil de la conversation : enchaînez avec « et pour MAG_02 ? ».
+            </p>
+            <div className="chat-chips">
+              {starters.map((s) => (
+                <button type="button" key={s} onClick={() => send(s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {entries.map((e, i) => (
+          <div key={e.id}>
+            {i === cut && cut > 0 && <div className="chat-cut">Nouveau contexte</div>}
+            <div className="chat-msg user">
+              <div className="chat-bubble">{e.question}</div>
+            </div>
+            {e.reply ? (
+              <Answer
+                entry={e}
+                last={i === entries.length - 1 && !busy}
+                compact={compact}
+                onAsk={(q) => send(q)}
+                onNavigate={onNavigate}
+                onDismiss={() => patch(e.id, (x) => ({ ...x, dismissed: true }))}
+              />
+            ) : e.error ? (
+              <div className="chat-msg bot">
+                <div className="chat-avatar" aria-hidden>
+                  <Bot size={16} />
+                </div>
+                <div className="chat-bubble error">
+                  {e.error}
+                  {i === entries.length - 1 && (
+                    <button type="button" className="chat-retry" onClick={() => send(e.question, e.id)}>
+                      Réessayer
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ))}
+        {busy && (
+          <div className="chat-msg bot" role="status">
+            <div className="chat-avatar" aria-hidden>
+              <Bot size={16} />
+            </div>
+            <div className="chat-bubble chat-typing" aria-label="Consultation des données">
+              <i />
+              <i />
+              <i />
+            </div>
+          </div>
+        )}
+      </div>
+      {context && (context.part || context.store || context.qty) && (
+        <div className="chat-context">
+          <span>
+            Contexte ·{" "}
+            {[context.store, context.part, context.qty && "× " + context.qty]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          <button type="button" onClick={() => update((s) => ({ ...s, cut: s.entries.length }))}>
+            Oublier
+          </button>
+        </div>
+      )}
+      <form
+        className="chat-input"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(question);
+        }}
+      >
+        <textarea
+          ref={input}
+          rows={1}
+          maxLength={500}
+          aria-label="Votre question"
+          placeholder={listening ? "Je vous écoute…" : "Posez une question… (Entrée pour envoyer)"}
+          value={question}
+          onChange={(e) => ask(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              send(question);
+            }
+          }}
+        />
+        {Recognition && (
+          <button
+            type="button"
+            className={"chat-mic" + (listening ? " on" : "")}
+            aria-label={listening ? "Arrêter la dictée" : "Dicter la question"}
+            title={listening ? "Arrêter la dictée" : "Dicter la question"}
+            onClick={dictate}
+          >
+            {listening ? <Square size={14} /> : <Mic size={16} />}
+          </button>
+        )}
+        <button type="submit" aria-label="Envoyer" disabled={busy || question.trim().length < 2}>
+          <Send size={16} />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/** Bulle flottante disponible sur toutes les pages. */
+export function ChatWidget({ data, store }: { data: Inventory; store: string }) {
+  const [open, toggle] = useState(false);
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => e.key === "Escape" && toggle(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
+  return (
+    <>
+      {open && (
+        <div className="chat-panel" role="dialog" aria-label="Assistant STOCK-IA">
+          <Chat
+            data={data}
+            store={store}
+            compact
+            onClose={() => toggle(false)}
+            onNavigate={() => toggle(false)}
+          />
+        </div>
+      )}
+      <button
+        type="button"
+        className="chat-launcher"
+        aria-expanded={open}
+        aria-label={open ? "Fermer l’assistant" : "Ouvrir l’assistant"}
+        onClick={() => toggle(!open)}
+      >
+        {open ? <X size={24} /> : <Bot size={26} />}
+      </button>
+    </>
+  );
+}

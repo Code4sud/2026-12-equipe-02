@@ -16,9 +16,11 @@ export function Badge({ value }: { value: string }) {
   return <span className={"badge " + value}>{value}</span>;
 }
 export function Listing({ data, page }: { data: Inventory; page: string }) {
-  const [text, setText] = useState(""),
+  const params = new URLSearchParams(location.search);
+  const [text, setText] = useState(params.get("part") || ""),
     [filters, set] = useState<Record<string, string>>({
-      status: new URLSearchParams(location.search).get("status") || "",
+      status: params.get("status") || "",
+      store: data.stores.find((s) => s === params.get("store")) || "",
     }),
     [offset, go] = useState(0),
     [sort, order] = useState<keyof Row>("part"),
@@ -73,6 +75,7 @@ export function Listing({ data, page }: { data: Inventory; page: string }) {
       <div className="flex flex-wrap gap-2 mb-5">
         <input
           placeholder="Référence ou désignation"
+          value={text}
           onChange={(e) => {
             setText(e.target.value);
             go(0);

@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { useState, useRef, useEffect } from "react";
 import { api, Inventory, Query, Solution, Row, euro, num } from "./api";
 import { Forecast } from "./Views";
-type Message = {
+export type Message = {
   question: string;
   query: Query;
   intent?: string;
@@ -13,7 +13,7 @@ type Message = {
   solution?: Solution;
   rows?: Row[];
 };
-function Result({
+export function Result({
   message: m,
   allow,
   selectedStore,
@@ -369,7 +369,7 @@ export function Search({ data, chat }: { data: Inventory; chat: boolean }) {
                 required
                 type="number"
                 min="1"
-                defaultValue="1"
+                defaultValue={params.get("qty") || "1"}
                 name="qty"
               />
             </label>

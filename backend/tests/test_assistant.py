@@ -1,0 +1,209 @@
+"""Conversation, redirections et garde-fous de l'assistant."""
+
+import os
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy import create_engine
+
+os.environ.setdefault("DB_PASSWORD", "test")
+from app.assistant import answer, numbers
+from app.db import snapshot
+from app.importer import ingest
+from app.schemas import Chat, Turn
+from app.tables import meta
+
+demo = Path(os.getenv("DEMO_DIR", "/demo"))
+if not demo.exists():
+    demo = Path(__file__).resolve().parents[2] / "data/demo"
+
+
+@pytest.fixture
+def data(monkeypatch):
+    for k in ("BASE_URL", "API_KEY", "MODEL"):
+        monkeypatch.delenv("OREUS_" + k, raising=False)
+    engine = create_engine("sqlite://")
+    meta.create_all(engine)
+    with engine.begin() as conn:
+        ingest(conn, demo)
+        yield snapshot(conn)
+
+
+def ask(data, question, history=(), scope=None, **page):
+    return answer(data, scope, Chat(question=question, history=list(history), **page))
+
+
+def turn(result, question):
+    return Turn(question=question, **{k: v for k, v in result["context"].items() if v})
+
+
+def test_follow_up_keeps_part_and_intent(data):
+    first = ask(data, "Quel fournisseur pour 4 pièces M100 à MAG_01 ?")
+    assert first["intent"] == "recherche" and first["query"]["qty"] == 4
+    second = ask(data, "Et pour MAG_02 ?", [turn(first, "Quel fournisseur pour 4 pièces M100 à MAG_01 ?")])
+    assert second["intent"] == "recherche"
+    assert second["query"] == dict(store="MAG_02", part="M100", qty=4, vehicle="")
+    assert "Contexte repris" in second["note"]
+
+
+def test_follow_up_changes_quantity(data):
+    first = ask(data, "Quel fournisseur pour 4 M100 à MAG_01 ?")
+    second = ask(data, "Et pour 9 pièces ?", [turn(first, "q")])
+    assert second["query"]["qty"] == 9 and second["query"]["part"] == "M100"
+
+
+def test_follow_up_forecast_horizon(data):
+    first = ask(data, "Prévision de M100 à MAG_01 à 3 mois ?")
+    assert first["intent"] == "previsions" and "3 mois" in first["lines"][0]
+    second = ask(data, "Et à 6 mois ?", [turn(first, "q")])
+    assert second["intent"] == "previsions" and "6 mois" in second["lines"][0]
+    assert second["context"]["part"] == "M100"
+
+
+def test_redirections(data):
+    result = ask(data, "Quel fournisseur pour 4 M100 à MAG_01 ?")
+    targets = [l["to"] for l in result["links"]]
+    assert targets[0] == "/recherche?store=MAG_01&part=M100&qty=4"
+    assert "/transferts" in targets
+    alerts = ask(data, "Quelles ruptures critiques à MAG_01 ?")
+    assert any(l["to"] == "/alertes?status=Critique&store=MAG_01" for l in alerts["links"])
+    assert alerts["chart"] is None or alerts["chart"]["rows"]
+
+
+def test_clarification_instead_of_error(data):
+    result = ask(data, "Quel fournisseur choisir ?")
+    assert result.get("clarify") and "Pour quelle pièce" in result["text"]
+    follow = ask(data, "M100", [turn(result, "Quel fournisseur choisir ?")])
+    assert follow["intent"] == "recherche" and follow["context"]["part"] == "M100"
+
+
+def test_unknown_store(data):
+    result = ask(data, "Stock de M100 à MAG_09 ?")
+    assert result.get("clarify") and "MAG_09" in result["text"]
+
+
+def test_help_and_label_match(data):
+    assert ask(data, "Bonjour")["intent"] == "aide"
+    assert ask(data, "Que fais-tu de la pizza ?")["intent"] == "inconnu"
+    result = ask(data, "Quel stock d'alternateur ?")
+    assert result["context"]["part"] == "A200"
+
+
+def test_scope_is_enforced(data):
+    with pytest.raises(PermissionError):
+        ask(data, "Stock de M100 à MAG_02 ?", scope="MAG_01")
+    first = ask(data, "Stock de M100 ?", scope="MAG_01")
+    assert first["context"]["store"] == "MAG_01"
+
+
+def test_every_intent_answers(data):
+    for question in [
+        "Quel stock pour M100 ?",
+        "Quelles offres pour 3 A200, la moins chère ?",
+        "Quels équivalents pour M100 ?",
+        "Quelles sorties de M100 sur 90 jours ?",
+        "Quels stocks dorment depuis 12 mois ?",
+        "Quels surstocks ?",
+        "Quelles prévisions à 3 mois ?",
+    ]:
+        result = ask(data, question)
+        assert result["intent"] != "inconnu" and result["text"] and result["links"], question
+
+
+def oreus(monkeypatch, written):
+    monkeypatch.setenv("OREUS_BASE_URL", "https://invalid.local/api/v1/external/inference")
+    monkeypatch.setenv("OREUS_API_KEY", "fake")
+    monkeypatch.setenv("OREUS_MODEL", "fake")
+    calls = []
+
+    def post(url, **kwargs):
+        assert url == "https://invalid.local/api/v1/external/inference/chat/completions"
+        calls.append(kwargs["json"]["messages"])
+        system = kwargs["json"]["messages"][0]["content"]
+        content = (
+            '{"intention":"recherche","magasin":"MAG_02","reference":"M100","quantite":4}'
+            if "JSON" in system
+            else written
+        )
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": content}}], "usage": {"total_tokens": 10}},
+        )
+
+    monkeypatch.setattr(httpx, "post", post)
+    return calls
+
+
+def test_clear_question_answers_without_waiting_for_oreus(data, monkeypatch):
+    calls = oreus(monkeypatch, "inutile")
+    result = ask(data, "Quel fournisseur pour 4 M100 à MAG_02 ?")
+    assert calls == [] and result["write"] and result["source"] == "local"
+
+
+def test_oreus_interprets_unclear_question_with_history(data, monkeypatch):
+    calls = oreus(monkeypatch, "inutile")
+    history = [Turn(question="Stock de M100 à MAG_01 ?", intent="stock", store="MAG_01", part="M100")]
+    result = ask(data, "Bon, regarde ce qu'on peut faire côté magasin deux", history)
+    assert "Stock de M100" in calls[0][1]["content"]
+    assert result["intent"] == "recherche" and result["context"]["store"] == "MAG_02"
+
+
+def test_oreus_writes_grounded_answer(monkeypatch):
+    from app.assistant import rewrite
+
+    oreus(monkeypatch, "Un transfert depuis MAG_03 couvre les 4 pièces pour 8 €.")
+    context = Turn(intent="recherche", store="MAG_02", part="M100", qty=4)
+    facts = ["Transfert de M101 depuis MAG_03 en 3 j pour 8 € d'expédition."]
+    result = rewrite("Où trouver 4 M100 ?", context, facts)
+    assert result["text"].startswith("Un transfert") and result["tokens"] == 10
+
+
+def test_oreus_invented_number_is_rejected(monkeypatch):
+    from app.assistant import rewrite
+
+    oreus(monkeypatch, "Achetez 777 pièces chez F9.")
+    result = rewrite("Quel fournisseur ?", Turn(intent="offres"), ["F1 : 23 € HT en 7 j."])
+    assert result["text"] is None and "contrôle des chiffres" in result["status"]
+
+
+def test_typos_and_spacing(data):
+    result = ask(data, "fournisseure pour 4 piece m 100 a mag1 ?")
+    assert result["intent"] == "recherche"
+    assert result["query"] == dict(store="MAG_01", part="M100", qty=4, vehicle="")
+    assert ask(data, "ruptures critque ?")["intent"] == "alertes"
+    assert ask(data, "stock de plaquete de frein avant")["context"]["part"] == "M100"
+    assert ask(data, "alterno à MAG_02")["context"]["part"] == "A200"
+
+
+def test_action_prepares_cart_line(data):
+    first = ask(data, "Quel fournisseur pour 4 M100 à MAG_01 ?")
+    action = ask(data, "Ajoute-le au panier", [turn(first, "q")])
+    assert action["intent"] == "action" and action["action"]["kind"] == "transfer"
+    assert action["action"]["partner"] == "MAG_03" and action["action"]["part"] == "M101"
+    assert action["action"]["revision"] == first["solution"]["revision"]
+    order = ask(data, "Commande plutôt chez F2", [turn(first, "q")])
+    assert order["action"]["kind"] == "order" and order["action"]["partner"] == "F2"
+    assert ask(data, "oui", [turn(first, "q")])["intent"] == "action"
+    bad = ask(data, "Demande le transfert depuis MAG_02", [turn(first, "q")])
+    assert bad.get("clarify") and "MAG_03" in bad["text"]
+
+
+def test_briefing(data):
+    result = ask(data, "Fais-moi le point du jour")
+    assert result["intent"] == "briefing" and "critique" in result["text"]
+    assert any(l["to"].startswith("/alertes") for l in result["links"])
+
+
+def test_numbers():
+    assert numbers("1\u00a0234,50 € et 3 j") == {numbers("1234.5").pop(), numbers("3").pop()}
+
+
+def test_context_survives_intermediate_question(data):
+    history = []
+    for q in ["Quel fournisseur pour 4 M100 à MAG_01 ?", "Quels équivalents ?"]:
+        history.append(turn(ask(data, q, history), q))
+    result = ask(data, "Le moins cher ?", history)
+    assert result["intent"] == "offres"
+    assert (result["context"]["part"], result["context"]["qty"]) == ("M100", 4)

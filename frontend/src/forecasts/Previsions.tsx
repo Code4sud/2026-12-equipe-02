@@ -42,12 +42,13 @@ function Trend({ row: r }: { row: Row }) {
 }
 
 export function Previsions({ data }: { data: Inventory }) {
+  const params = new URLSearchParams(location.search);
   const [filters, set] = useState({
-      store: "",
+      store: data.stores.find((s) => s === params.get("store")) || "",
       category: "",
       status: "",
       vehicle: "",
-      search: "",
+      search: params.get("part") || "",
     }),
     [period, horizon] = useState(3),
     [risk, only] = useState(false),
