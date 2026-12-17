@@ -605,3 +605,346 @@
 .chat-action.done a {
   font-weight: 600;
 }
+
+/* ---------------------------------------------------------------- guide */
+.botguide-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(15, 23, 42, 0.45);
+  animation: chat-open 0.15s ease-out;
+}
+.botguide {
+  display: flex;
+  flex-direction: column;
+  width: min(1080px, 100%);
+  max-height: min(860px, calc(100vh - 36px));
+  border-radius: 18px;
+  background: var(--bg, #f4f7fb);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.3);
+  overflow: hidden;
+}
+.botguide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px 12px;
+  background: var(--surface, #fff);
+}
+.botguide-head h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+.botguide-head p {
+  margin: 0;
+  color: var(--muted, #5b6b80);
+  font-size: 14px;
+  max-width: 70ch;
+}
+.botguide-filter {
+  display: flex;
+  gap: 6px;
+  padding: 0 22px 14px;
+  overflow-x: auto;
+  background: var(--surface, #fff);
+  border-bottom: 1px solid var(--border, #dfe6ef);
+}
+.botguide-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #dfe6ef);
+  background: var(--surface, #fff);
+  color: var(--fg, #0f172a);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.botguide-filter button.on {
+  background: var(--accent, #1b5cff);
+  border-color: var(--accent, #1b5cff);
+  color: #fff;
+}
+.botguide-body {
+  overflow-y: auto;
+  padding: 18px 22px 22px;
+}
+.botguide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+.botguide-card {
+  --tone: var(--accent, #1b5cff);
+  --tone-bg: var(--accent-bg, #eef3ff);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border, #dfe6ef);
+  border-top: 3px solid var(--tone);
+  background: var(--surface, #fff);
+}
+.botguide-card.green { --tone: #0d7a53; --tone-bg: #e6f4ec; }
+.botguide-card.amber { --tone: #b45309; --tone-bg: #fdf3e2; }
+.botguide-card.red { --tone: #b3261e; --tone-bg: #fdecea; }
+.botguide-card.violet { --tone: #6d28d9; --tone-bg: #f3e8ff; }
+.botguide-card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.botguide-card h3 {
+  margin: 0;
+  font-size: 15.5px;
+}
+.botguide-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--tone-bg);
+  color: var(--tone);
+  flex: none;
+}
+.botguide-what {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted, #5b6b80);
+  line-height: 1.45;
+}
+.botguide-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface2, #eef2f8);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.botguide-user {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 6px 10px;
+  border-radius: 12px 12px 4px 12px;
+  background: var(--accent, #1b5cff);
+  color: #fff;
+}
+.botguide-bot {
+  align-self: flex-start;
+  max-width: 92%;
+  padding: 7px 10px;
+  border-radius: 12px 12px 12px 4px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #dfe6ef);
+}
+.botguide-mini {
+  margin-top: 7px;
+}
+.botguide-mini.bars i {
+  display: block;
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: var(--tone);
+  opacity: 0.75;
+}
+.botguide-mini.table {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+}
+.botguide-mini.table i {
+  height: 8px;
+  border-radius: 3px;
+  background: var(--border, #dfe6ef);
+}
+.botguide-mini.table i.head {
+  background: var(--tone);
+  opacity: 0.6;
+}
+.botguide-mini.confirm,
+.botguide-mini.draft,
+.botguide-mini.links,
+.botguide-mini.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+}
+.botguide-mini span,
+.botguide-mini em {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-style: normal;
+  border: 1px solid var(--border, #dfe6ef);
+}
+.botguide-mini.confirm span {
+  background: var(--accent, #1b5cff);
+  border-color: var(--accent, #1b5cff);
+  color: #fff;
+}
+.botguide-mini.draft span {
+  border-radius: 6px;
+  background: var(--surface2, #eef2f8);
+}
+.botguide-mini.links span {
+  background: var(--accent-bg, #eef3ff);
+  color: var(--accent-text, #1b5cff);
+}
+.botguide-mini.steps span {
+  border-radius: 6px;
+  background: var(--tone-bg);
+  color: var(--tone);
+  border-color: transparent;
+}
+.botguide-tries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+.botguide-tries button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #dfe6ef);
+  background: var(--surface, #fff);
+  color: var(--fg, #0f172a);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.botguide-tries button:hover {
+  border-color: var(--tone);
+  color: var(--tone);
+}
+.botguide-tips {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #dfe6ef);
+}
+.botguide-tips h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.botguide-tips ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+}
+.botguide-tips li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.botguide-tips li svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn, #a35b00);
+}
+.botguide-safe {
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--ok-bg, #e6f4ec);
+  color: var(--ok-fg, #0d7a53);
+  font-size: 13px;
+}
+.chat-guide-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #dfe6ef);
+  background: var(--surface, #fff);
+  color: var(--accent-text, #1b5cff);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .botguide-backdrop {
+    padding: 0;
+  }
+  .botguide {
+    max-height: 100vh;
+    height: 100%;
+    border-radius: 0;
+  }
+  .botguide-head,
+  .botguide-filter,
+  .botguide-body {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .botguide-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.botguide-head .chat-icon {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted, #5b6b80);
+  cursor: pointer;
+}
+.botguide-head .chat-icon:hover {
+  background: var(--surface2, #eef2f8);
+}
+/* Le thème global colore h3 et les boutons sans classe : on reprend la main. */
+.botguide h2,
+.botguide h3 {
+  color: var(--fg, #0f172a);
+}
+.botguide .botguide-tries button,
+.botguide .botguide-filter button:not(.on) {
+  background: var(--surface, #fff);
+  color: var(--fg, #0f172a);
+}
+.botguide .botguide-filter button.on {
+  background: var(--accent, #1b5cff);
+  color: #fff;
+}
+.botguide .botguide-tries button:hover {
+  box-shadow: none;
+  border-color: var(--tone);
+  color: var(--tone);
+}
+.botguide article.botguide-card {
+  padding: 16px;
+  box-shadow: none;
+}
+.botguide .botguide-head,
+.botguide .botguide-filter {
+  flex: none;
+}
+.botguide .botguide-filter {
+  scrollbar-width: thin;
+}
+.botguide .botguide-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}

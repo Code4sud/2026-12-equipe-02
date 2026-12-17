@@ -65,6 +65,7 @@ Les chiffres sont toujours calculés localement et la réponse calculée s’aff
 
 - **Rédaction** : « Rédige la demande à MAG_03 », « Écris un message de commande au fournisseur », « Rédige une relance pour le transfert n°12 » préparent un message prêt à copier (rédigé par Oreus, chiffres vérifiés ; rien n'est envoyé automatiquement).
 - **Aide à l'écran** : « Explique-moi cette page » décrit la page ouverte ; « C'est quoi la colonne cessible ? » donne la définition, la formule et un exemple réel.
+- **Guide illustré** : le bouton **Guide** du chat (ou « Que sais-tu faire ? ») ouvre une fenêtre qui présente chaque fonction avec un exemple d'échange et des questions à essayer en un clic.
 
 ## Trouver une pièce et passer une commande interne
 

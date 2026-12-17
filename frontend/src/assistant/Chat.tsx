@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
+  BookOpen,
   Copy,
   Check,
   ArrowRight,
@@ -16,6 +17,7 @@ import {
 import { api, euro, num, Inventory, Query, Row, Solution } from "../api";
 import { Result } from "../Search";
 import { AddButton } from "../purchasing/Cart";
+import { Guide } from "./Guide";
 import "./assistant.css";
 
 type Context = {
@@ -304,6 +306,7 @@ function Answer({
   onDismiss,
   onAdded,
   onTyped,
+  onGuide,
 }: {
   entry: Entry;
   last: boolean;
@@ -313,6 +316,7 @@ function Answer({
   onDismiss: () => void;
   onTyped: () => void;
   onAdded: () => void;
+  onGuide: () => void;
 }) {
   const r = entry.reply!;
   const details = r.lines.filter((l) => l !== r.text);
@@ -380,6 +384,11 @@ function Answer({
               }}
             />
           </details>
+        )}
+        {r.intent === "aide" && (
+          <button type="button" className="chat-guide-btn" onClick={onGuide}>
+            <BookOpen size={14} /> Voir le guide illustré
+          </button>
         )}
         {r.links.length > 0 && (
           <div className="chat-links">
@@ -522,6 +531,8 @@ export function Chat({
     }
   }
 
+  const [guide, setGuide] = useState(false);
+
   async function send(text: string, retry?: string) {
     const q = text.trim();
     if (q.length < 2 || busy) return;
@@ -599,6 +610,9 @@ export function Chat({
           <b>Assistant STOCK-IA</b>
           <small>{store ? store + " · " : ""}Chiffres calculés sur les données du stock</small>
         </div>
+        <button type="button" className="chat-guide-btn" onClick={() => setGuide(true)} title="Tout ce que l'assistant sait faire">
+          <BookOpen size={14} /> Guide
+        </button>
         <button
           type="button"
           className="chat-icon"
@@ -649,6 +663,7 @@ export function Chat({
                 onDismiss={() => patch(e.id, (x) => ({ ...x, dismissed: true }))}
                 onTyped={() => patch(e.id, (x) => ({ ...x, typing: false }))}
                 onAdded={() => patch(e.id, (x) => ({ ...x, added: true }))}
+                onGuide={() => setGuide(true)}
               />
             ) : e.error ? (
               <div className="chat-msg bot">
@@ -730,6 +745,18 @@ export function Chat({
           <Send size={16} />
         </button>
       </form>
+      {guide && (
+        <Guide
+          store={store}
+          stores={data.stores}
+          central={!data.user.store}
+          onClose={() => setGuide(false)}
+          onTry={(q) => {
+            setGuide(false);
+            send(q);
+          }}
+        />
+      )}
     </div>
   );
 }
