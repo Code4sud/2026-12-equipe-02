@@ -682,52 +682,114 @@ export function Chat({
       setMicLevel(0);
       setMicName("");
     };
-    const r = new Recognition();
-    r.lang = "fr-FR";
-    r.interimResults = true;
-    r.continuous = false;
-    let heard = "";
+    // Une « séance » d'écoute : Edge coupe souvent la reconnaissance après un court
+    // instant ; on la relance tant que l'utilisateur n'a rien dit, jusqu'à 10 s.
+    const GIVE_UP = 10000;
+    const SILENCE = 1500;
+    const started = Date.now();
+    const done: string[] = [];
+    let partial = "";
     let failed = false;
-    r.onstart = () => listen(true);
-    r.onresult = (e) => {
-      heard = Array.from(e.results)
-        .map((x) => x[0].transcript)
-        .join(" ");
-      ask(heard);
-    };
-    r.onerror = (e) => {
-      failed = true;
-      listen(false);
-      if (e.error === "no-speech" && peak < 0.02)
-        setVoiceNote(
-          `Le micro « ${stream?.getAudioTracks()[0]?.label || "par défaut"} » ne capte aucun son. ` +
-            "Choisissez le bon micro (cadenas à gauche de l'adresse › Autorisations, ou Paramètres Windows › Son › Entrée) et vérifiez qu'il n'est pas coupé.",
-        );
-      else if (e.error !== "aborted") setVoiceNote(voiceError(e.error));
-    };
-    r.onend = () => {
-      const name = stream?.getAudioTracks()[0]?.label || "par défaut";
+    let stopped = false;
+    let silence = 0;
+    let current: Recognizer | null = null;
+    const text = () => [...done, partial].join(" ").replace(/\s+/g, " ").trim();
+    const micLabel = () => stream?.getAudioTracks()[0]?.label || "par défaut";
+
+    const guard = window.setInterval(() => {
+      const waited = Date.now() - started;
+      if ((waited > GIVE_UP && !text()) || waited > 30000) current?.stop();
+    }, 500);
+
+    const finish = () => {
+      window.clearInterval(guard);
+      window.clearTimeout(silence);
       release();
       listen(false);
       recognizer.current = null;
       if (failed) return;
-      if (heard.trim().length >= 2) sendRef.current(heard);
-      else if (peak < 0.02)
+      const heard = text();
+      if (heard.length >= 2) {
+        sendRef.current(heard);
+        return;
+      }
+      if (peak < 0.02)
         setVoiceNote(
-          `Le micro « ${name} » ne capte aucun son. Choisissez le bon micro (cadenas à gauche de l'adresse › Autorisations, ` +
+          `Le micro « ${micLabel()} » ne capte aucun son. Choisissez le bon micro (cadenas à gauche de l'adresse › Autorisations, ` +
             "ou Paramètres Windows › Son › Entrée) et vérifiez qu'il n'est pas coupé. " + WINDOWS_TIP,
         );
-      else
+      else if (!stopped)
         setVoiceNote(
-          "Le micro capte bien du son, mais la dictée d'Edge n'a reconnu aucune phrase. Parlez juste après le clic, distinctement, " +
-            "et vérifiez qu'aucun VPN ou pare-feu ne bloque le service vocal. " + WINDOWS_TIP,
+          "Je n'ai reconnu aucune phrase en 10 secondes. Parlez distinctement, près du micro, puis faites une courte pause à la fin. " +
+            WINDOWS_TIP,
         );
     };
-    recognizer.current = r;
-    try {
+
+    const stopSoon = () => {
+      window.clearTimeout(silence);
+      silence = window.setTimeout(() => {
+        stopped = true;
+        current?.stop();
+      }, SILENCE);
+    };
+
+    const begin = () => {
+      const r = new Recognition!();
+      current = r;
+      r.lang = "fr-FR";
+      r.interimResults = true;
+      r.continuous = true;
+      r.onstart = () => listen(true);
+      r.onresult = (e) => {
+        const finals: string[] = [];
+        let interim = "";
+        for (const x of Array.from(e.results)) {
+          if (x.isFinal) finals.push(x[0].transcript);
+          else interim += x[0].transcript;
+        }
+        partial = [...finals, interim].join(" ");
+        ask(text());
+        stopSoon();
+      };
+      r.onerror = (e) => {
+        if (e.error === "no-speech" || e.error === "aborted") return; // géré à la fin
+        failed = true;
+        setVoiceNote(voiceError(e.error));
+      };
+      r.onend = () => {
+        if (partial.trim()) done.push(partial.trim());
+        partial = "";
+        const waited = Date.now() - started;
+        if (!failed && !stopped && !text() && waited < GIVE_UP) {
+          try {
+            begin();
+            return;
+          } catch {
+            /* on termine ci-dessous */
+          }
+        }
+        finish();
+      };
       r.start();
+    };
+
+    recognizer.current = {
+      stop: () => {
+        stopped = true;
+        current?.stop();
+      },
+      abort: () => {
+        stopped = true;
+        failed = true;
+        current?.abort();
+      },
+    } as Recognizer;
+    try {
+      begin();
     } catch (err) {
+      window.clearInterval(guard);
       release();
+      recognizer.current = null;
       setVoiceNote(voiceError((err as DOMException).name || "inconnu"));
     }
   }
