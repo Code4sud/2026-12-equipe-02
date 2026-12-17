@@ -1,0 +1,313 @@
+.mailGuide h2 {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.mailGuide ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.mailGuide li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.mailGuide li span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  font-weight: 700;
+  font-size: 12px;
+  border-radius: 50%;
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+article.mailTable {
+  padding: 0;
+  overflow: hidden;
+}
+.mailTools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+.mailTools > span {
+  margin-right: auto;
+}
+.mailTools button:not(:disabled),
+.mailLine .recorded {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: white;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  padding: 7px 10px;
+  font-weight: 500;
+  border-radius: 8px;
+}
+.mailTools button:disabled {
+  display: none;
+}
+#mailFilters {
+  padding: 0 16px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.mailGrid {
+  font-size: 13.6px;
+  width: 100%;
+  white-space: normal;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.mailGrid > thead th,
+.mailGrid .mailLine > td {
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  padding: 14px 12px;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.mailGrid > thead th {
+  cursor: default;
+  background: #fbfcfe;
+  padding-block: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+  font-size: 12px;
+}
+.mailGrid > thead th:nth-child(1) {
+  width: 6%;
+}
+.mailGrid > thead th:nth-child(2) {
+  width: 11%;
+}
+.mailGrid > thead th:nth-child(3) {
+  width: 26%;
+}
+.mailGrid > thead th:nth-child(4) {
+  width: 7%;
+}
+.mailGrid > thead th:nth-child(5) {
+  width: 10%;
+}
+.mailGrid > thead th:nth-child(6) {
+  width: 11%;
+}
+.mailGrid > thead th:nth-child(7) {
+  width: 13%;
+}
+.mailGrid > thead th:nth-child(n + 4),
+.mailGrid .mailLine > td:nth-child(n + 4) {
+  text-align: right;
+}
+.mailGrid .mailLine {
+  cursor: pointer;
+  transition: background 0.16s;
+}
+.mailGrid .mailLine:hover,
+.mailGrid tbody:has(.mailPiece[aria-expanded="true"]) .mailLine {
+  background: var(--neutral-bg);
+}
+.mailGrid .mailLine > td:first-child,
+.mailPiece code {
+  font-family: ui-monospace, monospace;
+}
+.mailGrid .hasUnread .mailLine > td:first-child {
+  box-shadow: inset 3px 0 var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+.mailGrid .hasUnread .mailLine > td:nth-child(2)::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+  margin-left: 6px;
+}
+.mailLine .mailPiece {
+  padding: 0;
+  background: none;
+  color: var(--fg);
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.mailPiece code,
+.mailPiece span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.mailPiece svg {
+  display: inline;
+  color: var(--muted);
+}
+.mailPiece[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.mailLine .state {
+  font-size: 11.5px;
+  padding: 4px 8px;
+  white-space: normal;
+  margin: 2px 0;
+}
+.mailLine .transferControls > .flex {
+  margin: 0;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.mailLine .transferControls > .flex button {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.mailLine .transferControls > .flex button.received {
+  background: white;
+  color: var(--fg);
+  border: 1px solid var(--border);
+}
+.mailLine .transferControls > div[role="status"] {
+  font-size: 12px;
+  color: var(--muted);
+}
+.mailLine .transferControls dialog {
+  text-align: left;
+  font-size: 14px;
+}
+.mailLine .recorded {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 6px;
+  border-color: transparent;
+}
+.mailDetail > td {
+  padding: 18px;
+  text-align: left;
+  background: #fbfcff;
+}
+.mailDetail .inbox {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mailDetail .inbox table {
+  table-layout: auto;
+}
+p.mailNote {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  max-width: 76ch;
+  margin: 0;
+}
+@media (max-width: 1050px) {
+  .mailGrid > thead th,
+  .mailGrid .mailLine > td {
+    padding: 11px 6px;
+    font-size: 12px;
+  }
+  .mailGrid > thead th:nth-child(3) {
+    width: 22%;
+  }
+  .mailGrid > thead th:nth-child(7) {
+    width: 15%;
+  }
+}
+@media (max-width: 850px) {
+  .mailGuide ol {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .mailGrid,
+  .mailGrid > tbody,
+  .mailDetail:not([hidden]),
+  .mailDetail > td {
+    display: block;
+    width: 100%;
+  }
+  .mailGrid > thead {
+    display: none;
+  }
+  .mailGrid .mailLine {
+    display: grid;
+    grid-template-columns: minmax(52px, 0.6fr) 1fr auto;
+    align-items: center;
+    padding: 12px;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .mailGrid .mailLine > td {
+    padding: 0;
+    border: 0;
+    text-align: left !important;
+    font-size: 13px;
+  }
+  .mailGrid .mailLine > td:nth-child(3) {
+    grid-column: 1/-1;
+  }
+  .mailGrid .mailLine > td:nth-child(7) {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right !important;
+  }
+  .mailGrid .mailLine > td:nth-child(8) {
+    grid-column: 1/-1;
+  }
+  .mailGrid .mailLine > td[data-field]::before {
+    display: block;
+    content: attr(data-field);
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .mailGrid .hasUnread .mailLine > td:first-child {
+    box-shadow: none;
+  }
+  .mailLine .transferControls > .flex {
+    justify-content: flex-start;
+  }
+  .mailTools {
+    gap: 6px;
+  }
+  .mailDetail > td {
+    padding: 10px;
+  }
+}
+.mailAccount {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 12px;
+}
+.mailAccount + button {
+  margin-left: 0;
+}
+.mailAccount a,
+.mailAccount .secondary {
+  padding: 9px 14px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--fg);
+  margin: 0;
+  font-weight: 500;
+}
+@media (max-width: 1150px) {
+  .mailAccount {
+    display: none;
+  }
+  .mailAccount + button {
+    margin-left: auto;
+  }
+}

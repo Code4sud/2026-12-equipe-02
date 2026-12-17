@@ -1,0 +1,7 @@
+id_piece;id_equivalence;fabricant_anon;type_fabricant;ids_vehicules_compatibles
+M100;G1;Fab0;OEM;V1|V2
+M101;G1;Fab1;OEM;V1|V2
+A200;G2;Fab2;OEM;V3
+A300;G3;Fab3;OEM;V3
+A400;G4;Fab4;OEM;V3
+A500;G5;Fab5;OEM;V3

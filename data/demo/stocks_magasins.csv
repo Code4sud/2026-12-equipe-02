@@ -1,0 +1,19 @@
+id_magasin;id_piece;designation;categorie;stock_physique;stock_reserve;seuil_min;pmp_euro;date_extraction
+MAG_01;M100;Plaquettes avant;MOTO;0;0;4;10;2026-12-16
+MAG_01;M101;Plaquettes avant compatibles;MOTO;0;0;4;11;2026-12-16
+MAG_01;A200;Alternateur;AUTO;0;0;4;12;2026-12-16
+MAG_01;A300;Filtre à huile;AUTO;2;1;4;13;2026-12-16
+MAG_01;A400;Courroie;AUTO;1;0;4;14;2026-12-16
+MAG_01;A500;Amortisseur;AUTO;0;0;4;15;2026-12-16
+MAG_02;M100;Plaquettes avant;MOTO;0;0;4;10;2026-12-16
+MAG_02;M101;Plaquettes avant compatibles;MOTO;0;0;4;11;2026-12-16
+MAG_02;A200;Alternateur;AUTO;0;0;4;12;2026-12-16
+MAG_02;A300;Filtre à huile;AUTO;35;1;4;13;2026-12-16
+MAG_02;A400;Courroie;AUTO;3;1;4;14;2026-12-16
+MAG_02;A500;Amortisseur;AUTO;14;1;4;15;2026-12-16
+MAG_03;M100;Plaquettes avant;MOTO;0;0;4;10;2026-12-16
+MAG_03;M101;Plaquettes avant compatibles;MOTO;28;1;4;11;2026-12-16
+MAG_03;A200;Alternateur;AUTO;0;0;4;12;2026-12-16
+MAG_03;A300;Filtre à huile;AUTO;23;1;4;13;2026-12-16
+MAG_03;A400;Courroie;AUTO;48;1;4;14;2026-12-16
+MAG_03;A500;Amortisseur;AUTO;21;1;4;15;2026-12-16

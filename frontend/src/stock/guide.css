@@ -1,0 +1,146 @@
+.guide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.guide fieldset,
+.results {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.guide article {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.guide h2,
+.find,
+.step-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.guide h2 svg {
+  color: var(--accent);
+  width: 20px;
+}
+.guide .find {
+  width: 100%;
+  justify-content: center;
+}
+.guide input,
+.guide select {
+  width: 100%;
+  min-width: 0;
+}
+.guide input[type="number"] {
+  max-width: 110px;
+}
+.criteria,
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.facts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--surface2);
+  border-radius: 10px;
+  padding: 12px;
+  margin: 10px 0;
+}
+.facts small,
+.facts b {
+  display: block;
+}
+.guide small,
+.search-hit span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.hits {
+  max-height: 205px;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+}
+.guide button.search-hit {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  white-space: normal;
+  text-align: left;
+  background: white;
+  border: 1px solid var(--border);
+  padding: 10px 12px;
+  color: var(--fg);
+  gap: 3px;
+}
+.guide button.search-hit:hover,
+.guide button.search-hit[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.guide .good {
+  background: var(--ok-bg);
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.guide .bad {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.guide .warn {
+  background: var(--warn-bg);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.choice,
+.step-row {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.step-num {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 100%;
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.guide .choice button {
+  white-space: normal;
+  max-width: 100%;
+}
+@media (max-width: 860px) {
+  .guide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .criteria,
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.guide small,
+.guide h3 {
+  margin: 0;
+}
+.guide .results {
+  scroll-margin-top: 135px;
+}
+.guide .results .choice p {
+  margin: 8px 0;
+}
+.guide .results .choice button:disabled {
+  display: block;
+  margin-top: 8px;
+}

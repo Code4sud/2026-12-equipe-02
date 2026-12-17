@@ -1,10 +1,10 @@
 {
-  "nom": "Nom du projet",
-  "pitch": "Une phrase qui dit ce que fait le projet.",
-  "description": "Premier paragraphe : le problème que vous résolvez.\n\nDeuxième paragraphe : comment ça marche, et ce que vous avez construit en trois jours.",
-  "ecoles": ["École 1", "École 2"],
-  "stack": ["HTML", "JavaScript"],
+  "nom": "STOCK-IA",
+  "pitch": "Avant de commander une pièce, trouvez le garage qui peut la céder sans risquer la rupture.",
+  "description": "Un atelier peut attendre une livraison alors qu’une pièce compatible dort dans un autre garage du réseau. Les références multiples et les quantités réservées compliquent la recherche.\n\nSTOCK-IA vérifie le stock local, calcule le surplus transférable et compare les offres fournisseurs. Chaque proposition détaille ses sources, ses coûts et ses délais. Le gestionnaire garde la décision.",
+  "ecoles": ["Epitech"],
+  "stack": ["React", "TypeScript", "Vite", "Tailwind CSS", "FastAPI", "SQLAlchemy", "PostgreSQL 17", "Docker", "Oreus"],
   "demo": "",
-  "video": "",
-  "captures": []
+  "video": "video.mp4",
+  "captures": ["captures/accueil.png", "captures/resultat.png"]
 }

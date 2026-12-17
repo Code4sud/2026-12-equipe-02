@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="STOCK-IA : posez une question en français, réponse chiffrée et sourcée sur les stocks mutualisés.">
+<title>STOCK-IA · Assistant</title>
+<style>
+:root{
+  --bg:#f4f7fb;--surface:#ffffff;--surface2:#eef2f8;--fg:#0f172a;--muted:#5b6b80;--border:#dfe6ef;--neutral-bg:#eef2f8;
+  --accent:#1b5cff;--accent-text:#1b5cff;--accent-fg:#1b5cff;--accent-bg:#eef3ff;--accent-soft:rgba(27,92,255,.4);
+  --ok:#0d7a53;--ok-fg:#0d7a53;--ok-bg:#e6f4ec;--warn:#a35b00;--warn-fg:#a35b00;--warn-bg:#fdf3e2;
+  --danger:#b3261e;--danger-fg:#b3261e;--danger-bg:#fdecea;--on-state:#ffffff;
+  --shadow-c:rgba(15,23,42,.08);
+}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
+.bg-app{background:var(--bg)}.muted-fg{color:var(--muted)}.brdr{border-color:var(--border)}
+.mono{font-family:ui-monospace,Menlo,Consolas,"Liberation Mono",monospace}
+.num{font-variant-numeric:tabular-nums}
+.cardx{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:0 1px 2px var(--shadow-c)}
+.pill{display:inline-flex;align-items:center;border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:.25rem .7rem;font-size:.75rem;color:var(--muted);white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;font-weight:600;font-size:.85rem;cursor:pointer;transition:all .15s ease;border:1px solid transparent}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--accent);color:var(--on-state);padding:.5rem 1rem;min-height:44px}
+.btn-primary:hover{border-color:var(--accent-text);box-shadow:0 0 0 2px var(--accent-soft)}
+.btn-ghost{background:var(--surface);color:var(--fg);border:1px solid var(--border);padding:.45rem .8rem;min-height:44px}
+.btn-ghost:hover{border-color:var(--accent-text);color:var(--accent-text)}
+.btn-icon{width:44px;height:44px;border-radius:10px;background:var(--surface);border:1px solid var(--border);color:var(--fg);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.btn-icon:hover{border-color:var(--accent-text);color:var(--accent-text)}
+.edge{position:fixed;left:0;top:0;bottom:0;width:18px;z-index:45;background:transparent}
+#snav{position:fixed;left:0;top:0;bottom:0;width:64px;z-index:46;background:var(--surface2);border-right:1px solid var(--border);transform:translateX(-100%);transition:transform .25s ease;display:flex;flex-direction:column;align-items:center;padding:.75rem 0;gap:.35rem}
+.edge:hover+#snav,#snav:hover,#snav:focus-within,body.nav-open #snav{transform:translateX(0)}
+#snav .brand{width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--on-state);background:var(--accent);border-radius:10px;margin-bottom:.35rem}
+#snav a{width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--muted);position:relative;text-decoration:none;overflow:hidden}
+#snav a svg{flex:none}
+#snav a span{display:none;font-size:.875rem;font-weight:600}
+#snav a:hover{background:var(--neutral-bg);color:var(--fg)}
+#snav a[aria-current="page"]{background:var(--accent-bg);color:var(--accent-text)}
+#snav a::after{content:attr(data-tip);position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);background:var(--fg);color:var(--bg);font-size:.75rem;font-weight:600;padding:.3rem .55rem;border-radius:8px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s;z-index:10}
+#snav a:hover::after{opacity:1}
+body.nav-open #snav{width:200px;align-items:stretch;padding:.75rem}
+body.nav-open #snav .brand{width:100%;justify-content:center}
+body.nav-open #snav a{width:100%;justify-content:flex-start;gap:.75rem;padding:.55rem .75rem}
+body.nav-open #snav a span{display:inline}
+body.nav-open #snav a::after{display:none}
+#backdrop{position:fixed;inset:0;background:rgba(4,8,16,.5);z-index:44;opacity:0;pointer-events:none;transition:opacity .2s}
+body.nav-open #backdrop{opacity:1;pointer-events:auto}
+@media(min-width:768px){#backdrop{display:none}#burger{display:none}}
+@media(max-width:767px){.edge{display:none}#snav{width:min(80vw,280px);align-items:stretch;padding:.75rem}#snav .brand{width:100%;justify-content:center}#snav a{width:100%;justify-content:flex-start;gap:.75rem;padding:.55rem .75rem}#snav a span{display:inline}#snav a::after{display:none}}
+.fade-in{animation:fadeUp .45s ease both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.d1{animation-delay:60ms}.d2{animation-delay:140ms}
+.input{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:.6rem .8rem;font-size:.9rem;color:var(--fg);min-height:44px}
+.input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.chip{display:inline-flex;align-items:center;gap:.3rem;border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:.4rem .8rem;font-size:.875rem;color:var(--muted);cursor:pointer;transition:border-color .15s;min-height:44px}
+.chip:hover{border-color:var(--accent-text);color:var(--accent-text)}
+.acc{border-bottom:1px solid var(--border)}
+.acc:last-child{border-bottom:none}
+.acc-h{width:100%;display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.7rem 0;background:none;border:none;font-weight:600;font-size:.9rem;color:var(--fg);cursor:pointer;text-align:left;min-height:48px}
+.acc-b{padding:0 0 .75rem;font-size:.875rem;color:var(--muted);max-width:70ch}
+.acc-b[hidden]{display:none}
+.chev{transition:transform .2s}
+.acc-h[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.answer-row{display:flex;justify-content:space-between;align-items:baseline;gap:.75rem;padding:.5rem 0;border-bottom:1px dashed var(--border);font-size:.875rem}
+.answer-row:last-child{border-bottom:none}
+.answer-row .num{font-weight:700}
+.ok-line{background:var(--ok-bg);color:var(--ok-fg);border:1px solid var(--ok);border-radius:10px;padding:.6rem .8rem;font-size:.875rem;font-weight:600}
+</style>
+</head>
+<body class="bg-app min-h-screen">
+
+<a class="edge" href="#" aria-label="Afficher la navigation" onclick="event.preventDefault();document.body.classList.add('nav-open')" style="height: 11379px"></a>
+<nav id="snav" aria-label="Navigation principale">
+  <div class="brand" aria-hidden="true">S</div>
+  <a href="accueil.html" data-tip="Accueil"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 9.5 10 3.5l7 6M4.5 8.5v7h11v-7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Accueil</span></a>
+  <a href="demande.html" data-tip="Demander une pièce"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="5.5"/><path d="m13 13 4 4" stroke-linecap="round"/></svg><span>Demander une pièce</span></a>
+  <a href="ruptures.html" data-tip="Ruptures"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3.5 17.5 16h-15L10 3.5Z" stroke-linejoin="round"/><path d="M10 8v3.5M10 14h.01" stroke-linecap="round"/></svg><span>Ruptures</span></a>
+  <a href="dormants.html" data-tip="Stocks dormants"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 2.5a5.3 5.3 0 0 0 7.5 7.5 7.5 7.5 0 1 1-7.5-7.5Z" stroke-linejoin="round"/></svg><span>Stocks dormants</span></a>
+  <a href="previsions.html" data-tip="Prévisions"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4v11.5h12" stroke-linecap="round" stroke-linejoin="round"/><path d="m6.5 13 2.5-3 2 1.5 3.5-4.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Prévisions</span></a>
+  <a href="assistant.html" aria-current="page" data-tip="Assistant"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M17.5 12.5a1.7 1.7 0 0 1-1.7 1.7H5.8l-3.3 3.3V4.2a1.7 1.7 0 0 1 1.7-1.7h11.7a1.7 1.7 0 0 1 1.7 1.7Z" stroke-linejoin="round"/><path d="M8.5 8.5h3.5" stroke-linecap="round"/></svg><span>Assistant</span></a>
+  <a href="validations.html" data-tip="Validations"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m4 10.5 3.5 3.5L16 6.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Validations</span></a>
+  <a href="login.html" data-tip="Déconnexion" style="margin-top:auto"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 4h4v12h-4M4 10h8m-3-3 3 3-3 3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Déconnexion</span></a>
+</nav>
+<div id="backdrop" onclick="document.body.classList.remove('nav-open')"></div>
+
+<header class="border-b brdr">
+  <div class="max-w-7xl mx-auto px-4 lg:px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+    <button type="button" id="burger" class="btn-icon md:hidden" aria-label="Ouvrir la navigation" onclick="document.body.classList.add('nav-open')"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h14M3 10h14M3 15h14" stroke-linecap="round"/></svg></button>
+    <a href="index.html" class="flex items-center gap-2.5 no-underline py-2">
+      <span class="size-9 rounded-lg flex items-center justify-center font-bold shrink-0" style="background:var(--accent);color:var(--on-state)">S</span>
+      <h1 class="font-heading font-bold text-lg">STOCK-IA</h1>
+    </a>
+    <div class="flex flex-wrap items-center gap-1.5 md:mx-auto">
+      <span class="pill">Données du 09/12/2026</span>
+      <span class="pill num">10 240 lignes de stock</span>
+      <span class="pill">magasin : <b class="mono">MAG_01</b></span>
+    </div>
+    <div class="flex items-center gap-2 ml-auto">
+      <span class="text-sm font-semibold hidden sm:inline">M. Rossi</span>
+      <a href="validations.html" class="btn btn-ghost hidden md:inline-flex">Administration</a>
+      <a href="login.html" class="btn btn-ghost">Déconnexion</a>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-3xl mx-auto px-4 lg:px-6 py-5 space-y-4">
+
+  <section class="cardx p-4 lg:p-5 fade-in">
+    <h2 class="font-heading text-base font-semibold">Posez votre question</h2>
+    <form class="mt-3 flex gap-2" onsubmit="ask();return false">
+      <input id="q" class="input" type="text" value="Quels transferts évitent une commande ce mois-ci ?" aria-label="Votre question">
+      <button type="submit" class="btn btn-primary shrink-0">Demander</button>
+    </form>
+    <div class="mt-3 flex flex-wrap gap-2" aria-label="Exemples de questions">
+      <button type="button" class="chip" onclick="setQ(this)">Quels transferts évitent une commande ce mois-ci ?</button>
+      <button type="button" class="chip" onclick="setQ(this)">Quelles références vont manquer avant Noël ?</button>
+      <button type="button" class="chip" onclick="setQ(this)">Combien vaut le stock qui dort chez MAG_01 ?</button>
+    </div>
+  </section>
+
+  <section class="cardx p-4 lg:p-5 fade-in d1" aria-label="Réponse">
+    <p class="text-sm"><b>Voici 7 référence(s) où un transfert interne évite une commande</b>, pour un total de <b class="num">367,03 €</b> d'achats évités.</p>
+    <div class="mt-4 space-y-1">
+      <div class="answer-row"><span><b>GAINE FLEXIBLE D 10 PREMIUM</b> <span class="mono text-xs muted-fg">0001-00076</span><br><span class="muted-fg">MAG_03 → MAG_01 · 4 unités</span></span><span class="num">15,50 €</span></div>
+      <div class="answer-row"><span>Pièce Moteur <span class="mono text-xs muted-fg">0170-01185</span><br><span class="muted-fg">MAG_03 → MAG_01 · 1 unité</span></span><span class="num">15,50 €</span></div>
+      <div class="answer-row"><span>Pièce Électricité <span class="mono text-xs muted-fg">0160-00457</span><br><span class="muted-fg">MAG_02 → MAG_01 · 2 unités</span></span><span class="num">118,53 €</span></div>
+    </div>
+
+    <div class="mt-5">
+      <div class="acc">
+        <button type="button" class="acc-h" aria-expanded="false" onclick="acc(this)"><span>Chiffres et calculs</span><svg class="chev size-4" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor"><path d="M5.5 7.5 10 12l4.5-4.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
+        <div class="acc-b" hidden>
+          <p>Chaque ligne compare le prix fournisseur (commande) et le PMP du stock existant (transfert) : 15,50 + 15,50 + 118,53 = 149,53 € sur ces 3 exemples, 367,03 € sur les 7 références. Délai transfert 2 j contre 5 j en commande.</p>
+        </div>
+      </div>
+      <div class="acc">
+        <button type="button" class="acc-h" aria-expanded="false" onclick="acc(this)"><span>Sources</span><svg class="chev size-4" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor"><path d="M5.5 7.5 10 12l4.5-4.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
+        <div class="acc-b" hidden>
+          <p>Tables lues : stock (10 240 lignes, 09/12/2026), mouvements, demandes en cours. Aucune estimation hors base : chaque nombre provient d'une ligne de stock ou d'un mouvement enregistré.</p>
+        </div>
+      </div>
+      <div class="acc">
+        <button type="button" class="acc-h" aria-expanded="false" onclick="acc(this)"><span>Règles de calcul</span><svg class="chev size-4" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor"><path d="M5.5 7.5 10 12l4.5-4.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
+        <div class="acc-b" hidden>
+          <p>Un transfert est proposé si la référence est cessible chez un autre magasin (quantité au-dessus du stock de sécurité) et si son coût total reste inférieur à la commande fournisseur équivalente.</p>
+        </div>
+      </div>
+    </div>
+
+    <p class="ok-line mt-4">Date des données : 09/12/2026 · contrôle : tous les nombres proviennent de la base</p>
+  </section>
+
+</main>
+
+<script>
+function acc(btn){
+  const b=btn.nextElementSibling;
+  const open=btn.getAttribute('aria-expanded')==='true';
+  btn.setAttribute('aria-expanded',!open);
+  b.hidden=open;
+}
+function setQ(chip){document.getElementById('q').value=chip.textContent.trim()}
+function ask(){const t=document.createElement('div');t.className='cardx px-4 py-3 text-sm';t.style.cssText='border-color:var(--ok);color:var(--ok-fg);font-weight:600;position:fixed;right:1rem;top:1rem;z-index:60';t.textContent='Réponse recalculée sur les données du 09/12/2026';document.body.appendChild(t);setTimeout(()=>t.remove(),3000)}
+</script>
+</body>
+</html>

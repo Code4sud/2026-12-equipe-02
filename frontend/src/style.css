@@ -1,0 +1,128 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  body {
+    @apply bg-[#f4f7fc] text-[#182946] text-sm;
+  }
+  aside {
+    @apply bg-[#0d1d39] p-5 text-white lg:fixed lg:inset-y-0 lg:w-64 flex flex-col gap-7 overflow-auto;
+  }
+  nav {
+    @apply flex gap-2 overflow-auto lg:flex-col lg:flex-1;
+  }
+  nav a,
+  aside button {
+    @apply flex items-center gap-3 p-3 whitespace-nowrap text-slate-300 rounded-lg font-medium transition;
+  }
+  nav a:hover,
+  nav a.active {
+    @apply bg-blue-600 text-white;
+  }
+  main {
+    @apply lg:ml-64;
+  }
+  header {
+    @apply flex flex-wrap justify-between bg-white border-b px-8 py-5 text-xs tracking-wide;
+  }
+  section {
+    @apply p-4 lg:p-8 grid gap-5 max-w-screen-2xl mx-auto grid-cols-1;
+  }
+  article {
+    @apply p-6 rounded-2xl bg-white border border-slate-200 shadow-sm min-w-0;
+  }
+  h1 {
+    @apply text-3xl font-bold tracking-tight my-3;
+  }
+  h2 {
+    @apply font-bold text-lg mb-2;
+  }
+  h3 {
+    @apply font-bold mt-6 text-blue-700;
+  }
+  p {
+    @apply my-3 text-slate-600;
+  }
+  strong {
+    @apply block text-2xl font-bold mt-3;
+  }
+  button {
+    @apply bg-blue-600 text-white px-4 py-2.5 rounded-lg font-semibold hover:bg-blue-700 disabled:opacity-40;
+  }
+  input,
+  select {
+    @apply block border rounded-lg bg-white py-2.5 px-3 max-w-full;
+  }
+  label {
+    @apply text-xs font-medium grid gap-2;
+  }
+  a {
+    @apply text-blue-600 font-semibold;
+  }
+  table {
+    @apply w-full text-left whitespace-nowrap;
+  }
+  td,
+  th {
+    @apply border-b p-3;
+  }
+  th {
+    @apply cursor-pointer bg-slate-50 text-xs;
+  }
+  footer,
+  small {
+    @apply mt-4 text-slate-500 text-xs;
+  }
+  footer button {
+    @apply ml-2;
+  }
+  details {
+    @apply cursor-pointer border-b py-4;
+  }
+}
+.secondary {
+  @apply text-blue-700 bg-blue-50 hover:bg-blue-100 mr-2 mt-1;
+}
+.badge {
+  @apply bg-teal-50 text-teal-700 rounded-full py-1 px-3 font-semibold text-xs;
+}
+.Critique {
+  @apply text-red-700 bg-red-50;
+}
+.Élevée,
+.Modérée {
+  @apply text-orange-700 bg-orange-50;
+}
+.metric {
+  @apply bg-white border border-slate-200 rounded-2xl text-slate-900 p-3 sm:p-5 shadow-sm transition hover:border-blue-400 hover:shadow-md min-w-0;
+}
+.metric strong {
+  overflow-wrap: anywhere;
+}
+.priority {
+  @apply flex items-center gap-3 py-3 border-t border-slate-100 text-slate-800 transition hover:text-blue-700 hover:bg-blue-50;
+}
+@media (max-width: 639px) {
+  article {
+    padding: 1rem;
+  }
+  aside {
+    padding: 12px;
+    gap: 12px;
+    position: relative;
+  }
+  aside button {
+    position: absolute;
+    right: 12px;
+    top: 10px;
+    font-size: 12px;
+    padding: 8px;
+  }
+  header {
+    padding: 10px 16px;
+  }
+  nav a {
+    padding: 10px;
+    font-size: 13px;
+  }
+}

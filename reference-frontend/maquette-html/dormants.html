@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STOCK-IA · Stocks dormants</title>
+<style>
+:root{
+  --bg:#f4f7fb;--surface:#ffffff;--fg:#0f172a;--muted:#5b6b80;--border:#dfe6ef;--neutral-bg:#eef2f8;
+  --accent:#1b5cff;--accent-text:#1b5cff;--accent-fg:#1b5cff;--accent-bg:#eef3ff;--accent-soft:rgba(27,92,255,.4);
+  --ok:#0d7a53;--ok-fg:#0d7a53;--ok-bg:#e6f4ec;--warn:#a35b00;--warn-fg:#a35b00;--warn-bg:#fdf3e2;
+  --danger:#b3261e;--danger-fg:#b3261e;--danger-bg:#fdecea;--on-state:#ffffff;
+  --shadow-c:rgba(15,23,42,.08);
+}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
+.bg-app{background:var(--bg)}.muted-fg{color:var(--muted)}.brdr{border-color:var(--border)}
+.mono{font-family:ui-monospace,Menlo,Consolas,"Liberation Mono",monospace}
+.num{font-variant-numeric:tabular-nums}
+.cardx{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:0 1px 2px var(--shadow-c)}
+.pill{display:inline-flex;align-items:center;border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:.25rem .7rem;font-size:.75rem;color:var(--muted);white-space:nowrap}
+.badge{display:inline-flex;align-items:center;border-radius:999px;padding:.15rem .55rem;font-size:.72rem;font-weight:600;white-space:nowrap}
+.badge-ok{background:var(--ok-bg);color:var(--ok-fg)}
+.badge-warn{background:var(--warn-bg);color:var(--warn-fg)}
+.badge-neutral{background:var(--neutral-bg);color:var(--muted)}
+.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;font-weight:600;font-size:.85rem;cursor:pointer;transition:all .15s ease;border:1px solid transparent}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--accent);color:var(--on-state);padding:.5rem 1rem;min-height:44px}
+.btn-primary:hover{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.btn-ghost{background:var(--surface);color:var(--fg);border:1px solid var(--border);padding:.45rem .8rem;min-height:44px}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent-fg)}
+.btn-icon{width:44px;height:44px;border-radius:10px;background:var(--surface);border:1px solid var(--border);color:var(--fg);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.btn-icon:hover{border-color:var(--accent-text);color:var(--accent-text)}
+.tabs{display:flex;gap:.25rem;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;display:inline-flex;align-items:center;min-height:44px;border-radius:10px;padding:.55rem .9rem;font-size:.875rem;font-weight:600;color:var(--muted);text-decoration:none;white-space:nowrap;border:1px solid transparent}
+.tab:hover{color:var(--accent-fg);border-color:var(--accent)}
+.tab[aria-current="page"]{background:var(--accent);color:var(--on-state)}
+.fade-in{animation:fadeUp .45s ease both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.skel{height:14px;border-radius:6px;background:var(--neutral-bg);position:relative;overflow:hidden}
+.skel::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--surface),transparent);animation:sk 1.2s infinite}
+@keyframes sk{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.d1{animation-delay:60ms}.d2{animation-delay:140ms}
+.theme-toggle{position:fixed;right:1rem;bottom:1rem;z-index:50}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.seg button{background:var(--surface);border:none;padding:.5rem .9rem;font-size:.85rem;font-weight:600;color:var(--muted);cursor:pointer;min-height:44px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-state)}
+.thead,.trow{display:grid;grid-template-columns:minmax(210px,2fr) minmax(4.5rem,.7fr) minmax(4.5rem,.8fr) minmax(5.5rem,1fr) minmax(6.5rem,1.2fr) minmax(6.5rem,1.2fr) auto;gap:.75rem;align-items:center}
+.thead{font-size:.75rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:.5rem .75rem;border-bottom:1px solid var(--border)}
+.thead span{white-space:nowrap}
+.trow{padding:.7rem .75rem;border-bottom:1px solid var(--border);font-size:.85rem}
+.trow:last-child{border-bottom:none}
+.trow:hover{background:var(--neutral-bg)}
+.thead span:nth-child(n+2),.trow>*:nth-child(n+2){text-align:right;white-space:nowrap}
+.trow .btn{justify-self:end}
+@media(max-width:767px){
+  .thead{display:none}
+  .trow{grid-template-columns:1fr;gap:.3rem;padding:.9rem}
+  .trow>*:nth-child(n+2)::before{content:attr(data-label)" : ";font-size:.75rem;color:var(--muted);font-weight:600}
+  .trow>*{text-align:left !important;white-space:normal;display:block}
+  .trow>*:nth-child(1){margin-bottom:.25rem}
+  .trow .btn{justify-self:start}
+}
+</style>
+</head>
+<body class="bg-app min-h-screen">
+
+<a class="edge" href="#" aria-label="Afficher la navigation" onclick="event.preventDefault();document.body.classList.add('nav-open')"></a>
+<nav id="snav" aria-label="Navigation principale">
+  <div class="brand" aria-hidden="true">S</div>
+  <a href="accueil.html" data-tip="Accueil"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 9.5 10 3.5l7 6M4.5 8.5v7h11v-7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Accueil</span></a>
+  <a href="demande.html" data-tip="Demander une pièce"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="5.5"/><path d="m13 13 4 4" stroke-linecap="round"/></svg><span>Demander une pièce</span></a>
+  <a href="ruptures.html" data-tip="Ruptures"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3.5 17.5 16h-15L10 3.5Z" stroke-linejoin="round"/><path d="M10 8v3.5M10 14h.01" stroke-linecap="round"/></svg><span>Ruptures</span></a>
+  <a href="dormants.html" aria-current="page" data-tip="Stocks dormants"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 2.5a5.3 5.3 0 0 0 7.5 7.5 7.5 7.5 0 1 1-7.5-7.5Z" stroke-linejoin="round"/></svg><span>Stocks dormants</span></a>
+  <a href="previsions.html" data-tip="Prévisions"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4v11.5h12" stroke-linecap="round" stroke-linejoin="round"/><path d="m6.5 13 2.5-3 2 1.5 3.5-4.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Prévisions</span></a>
+  <a href="assistant.html" data-tip="Assistant"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M17.5 12.5a1.7 1.7 0 0 1-1.7 1.7H5.8l-3.3 3.3V4.2a1.7 1.7 0 0 1 1.7-1.7h11.7a1.7 1.7 0 0 1 1.7 1.7Z" stroke-linejoin="round"/><path d="M8.5 8.5h3.5" stroke-linecap="round"/></svg><span>Assistant</span></a>
+  <a href="validations.html" data-tip="Validations"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m4 10.5 3.5 3.5L16 6.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Validations</span></a>
+  <a href="login.html" data-tip="Déconnexion" style="margin-top:auto"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 4h4v12h-4M4 10h8m-3-3 3 3-3 3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Déconnexion</span></a>
+</nav>
+<div id="backdrop" onclick="document.body.classList.remove('nav-open')"></div>
+
+<header class="border-b brdr">
+  <div class="max-w-7xl mx-auto px-4 lg:px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+    <button type="button" id="burger" class="btn-icon md:hidden" aria-label="Ouvrir la navigation" onclick="document.body.classList.add('nav-open')"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h14M3 10h14M3 15h14" stroke-linecap="round"/></svg></button>
+    <a href="index.html" class="flex items-center gap-2.5 no-underline py-2">
+      <span class="size-9 rounded-lg flex items-center justify-center font-bold shrink-0" style="background:var(--accent);color:var(--on-state)">S</span>
+      <h1 class="font-heading font-bold text-lg">STOCK-IA</h1>
+    </a>
+    <div class="flex flex-wrap items-center gap-1.5 md:mx-auto">
+      <span class="pill">Données du 09/12/2026</span>
+      <span class="pill num">10 240 lignes de stock</span>
+      <span class="pill">magasin : <b class="mono">MAG_01</b></span>
+    </div>
+    <div class="flex items-center gap-2 ml-auto">
+      <span class="text-sm font-semibold hidden sm:inline">M. Rossi</span>
+      <a href="validations.html" class="btn btn-ghost hidden md:inline-flex">Administration</a>
+      <a href="login.html" class="btn btn-ghost">Déconnexion</a>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 lg:px-6 py-5 space-y-4">
+
+  <section class="flex flex-wrap items-center gap-3 fade-in">
+    <div class="seg" role="group" aria-label="Ancienneté du dernier mouvement">
+      <button type="button" aria-pressed="false">6 mois</button>
+      <button type="button" aria-pressed="true">12 mois</button>
+      <button type="button" aria-pressed="false">24 mois</button>
+    </div>
+    <span class="text-xs muted-fg">Un stock dort quand sa dernière sortie date de plus de la période choisie.</span>
+  </section>
+
+  <section aria-label="Chiffres du stock dormant" class="grid grid-cols-2 lg:grid-cols-4 gap-3 fade-in">
+    <div class="cardx p-4">
+      <span class="text-xs muted-fg font-medium">Références dormantes</span>
+      <p class="num text-2xl font-bold" style="color:var(--warn-fg)">643</p>
+      <span class="badge badge-warn">&gt; 12 mois sans sortie</span>
+    </div>
+    <div class="cardx p-4">
+      <span class="text-xs muted-fg font-medium">Unités immobilisées</span>
+      <p class="num text-2xl font-bold">9 814</p>
+      <span class="badge badge-neutral">toutes catégories</span>
+    </div>
+    <div class="cardx p-4">
+      <span class="text-xs muted-fg font-medium">Valeur immobilisée</span>
+      <p class="num text-2xl font-bold">421 243,11 €</p>
+      <span class="badge badge-warn">97 % de la valeur totale</span>
+    </div>
+    <div class="cardx p-4">
+      <span class="text-xs muted-fg font-medium">Magasin le plus touché</span>
+      <p class="num text-2xl font-bold mono">MAG_01</p>
+      <span class="badge badge-neutral">312 références</span>
+    </div>
+  </section>
+
+  <section class="cardx overflow-hidden fade-in d1" id="tbl">
+    <div class="p-4 space-y-3" id="skel" hidden>
+      <div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
+    </div>
+    <div class="thead">
+      <span>Pièce</span><span>Quantité</span><span>PMP</span><span>Valeur</span><span>Dernier mouvement</span><span>Où redistribuer</span><span></span>
+    </div>
+    <div class="trow">
+      <div><b>Pièce Divers</b> <span class="mono text-xs muted-fg">0001-00408</span></div>
+      <b class="num" data-label="Quantité">938</b>
+      <span class="num" data-label="PMP">59,73 €</span>
+      <span class="num" data-label="Valeur" style="font-weight:700">56 026,74 €</span>
+      <span class="muted-fg" data-label="Dernier mouvement">jamais sorti</span>
+      <span data-label="Où redistribuer"><b>MAG_02</b> · actif</span>
+      <button type="button" class="btn btn-primary" onclick="toast('Redistribution proposée : 0001-00408 vers MAG_02')">Redistribuer</button>
+    </div>
+    <div class="trow">
+      <div><b>Pièce Électricité</b> <span class="mono text-xs muted-fg">0160-00231</span></div>
+      <b class="num" data-label="Quantité">412</b>
+      <span class="num" data-label="PMP">93,25 €</span>
+      <span class="num" data-label="Valeur" style="font-weight:700">38 417,20 €</span>
+      <span class="muted-fg" data-label="Dernier mouvement">jamais sorti</span>
+      <span data-label="Où redistribuer"><b>MAG_03</b> · actif</span>
+      <button type="button" class="btn btn-primary" onclick="toast('Redistribution proposée : 0160-00231 vers MAG_03')">Redistribuer</button>
+    </div>
+    <div class="trow">
+      <div><b>Pièce Freinage</b> <span class="mono text-xs muted-fg">0130-00560</span></div>
+      <b class="num" data-label="Quantité">205</b>
+      <span class="num" data-label="PMP">120,41 €</span>
+      <span class="num" data-label="Valeur" style="font-weight:700">24 685,00 €</span>
+      <span class="muted-fg" data-label="Dernier mouvement">jamais sorti</span>
+      <span data-label="Où redistribuer"><b>MAG_02</b> · actif</span>
+      <button type="button" class="btn btn-primary" onclick="toast('Redistribution proposée : 0130-00560 vers MAG_02')">Redistribuer</button>
+    </div>
+    <div class="trow">
+      <div><b>Pièce Moteur</b> <span class="mono text-xs muted-fg">0170-00074</span></div>
+      <b class="num" data-label="Quantité">96</b>
+      <span class="num" data-label="PMP">128,44 €</span>
+      <span class="num" data-label="Valeur" style="font-weight:700">12 330,24 €</span>
+      <span class="muted-fg" data-label="Dernier mouvement">26/03/2024</span>
+      <span data-label="Où redistribuer"><b>MAG_03</b> · actif</span>
+      <button type="button" class="btn btn-primary" onclick="toast('Redistribution proposée : 0170-00074 vers MAG_03')">Redistribuer</button>
+    </div>
+    <div class="trow">
+      <div><b>Pièce Divers</b> <span class="mono text-xs muted-fg">0001-01147</span></div>
+      <b class="num" data-label="Quantité">58</b>
+      <span class="num" data-label="PMP">145,73 €</span>
+      <span class="num" data-label="Valeur" style="font-weight:700">8 452,19 €</span>
+      <span class="muted-fg" data-label="Dernier mouvement">14/11/2024</span>
+      <span data-label="Où redistribuer"><b>MAG_02</b> · actif</span>
+      <button type="button" class="btn btn-primary" onclick="toast('Redistribution proposée : 0001-01147 vers MAG_02')">Redistribuer</button>
+    </div>
+  </section>
+
+  <p class="text-xs muted-fg">« Redistribuer » propose un transfert vers le magasin actif consommant cette référence : la proposition attend une validation.</p>
+</main>
+
+<div id="toasts" class="fixed right-4 top-4 z-50 space-y-2" aria-live="polite"></div>
+<script>
+function toast(msg){
+  const t=document.createElement('div');
+  t.className='cardx px-4 py-3 text-sm';
+  t.style.cssText='border-color:var(--ok);color:var(--ok-fg);font-weight:600';
+  t.textContent=msg;
+  document.getElementById('toasts').appendChild(t);
+  setTimeout(()=>t.remove(),3500);
+}
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  const t=document.getElementById('tbl'),s=document.getElementById('skel');
+  if(t&&s){
+    t.querySelectorAll('.thead,.trow').forEach(e=>e.style.display='none');
+    s.hidden=false;
+    setTimeout(()=>{t.querySelectorAll('.thead,.trow').forEach(e=>e.style.display='');s.hidden=true},700);
+  }
+}));
+</script>
+</body>
+</html>

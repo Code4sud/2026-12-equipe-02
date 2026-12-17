@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STOCK-IA · Maquette navigable</title>
+<style>
+:root{
+  --bg:#f4f7fb;--surface:#ffffff;--fg:#0f172a;--muted:#5b6b80;--border:#dfe6ef;--neutral-bg:#eef2f8;
+  --accent:#1b5cff;--accent-fg:#1b5cff;--accent-bg:#eef3ff;--accent-soft:rgba(27,92,255,.4);
+  --ok:#0d7a53;--ok-fg:#0d7a53;--ok-bg:#e6f4ec;--warn:#a35b00;--warn-fg:#a35b00;--warn-bg:#fdf3e2;
+  --danger:#b3261e;--danger-fg:#b3261e;--danger-bg:#fdecea;--on-state:#ffffff;
+  --shadow-c:rgba(15,23,42,.08);
+}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
+.bg-app{background:var(--bg)}.surface{background:var(--surface)}.muted-fg{color:var(--muted)}.brdr{border-color:var(--border)}
+.mono{font-family:ui-monospace,Menlo,Consolas,"Liberation Mono",monospace}
+.cardx{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:0 1px 2px var(--shadow-c);transition:border-color .15s ease}
+.cardx:hover{border-color:var(--accent)}
+.num{font-variant-numeric:tabular-nums}
+.fade-in{animation:fadeUp .45s ease both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.d1{animation-delay:60ms}.d2{animation-delay:140ms}.d3{animation-delay:220ms}.d4{animation-delay:300ms}
+.theme-toggle{position:fixed;right:1rem;bottom:1rem;z-index:50}
+.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;font-weight:600;font-size:.85rem;cursor:pointer;transition:all .15s ease;border:1px solid transparent}
+.btn:active{transform:scale(.97)}
+.btn-ghost{background:var(--surface);color:var(--fg);border:1px solid var(--border);padding:.45rem .8rem}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent-fg)}
+.pill{display:inline-flex;align-items:center;border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:.25rem .7rem;font-size:.75rem;color:var(--muted)}
+</style>
+</head>
+<body class="bg-app min-h-screen">
+<div class="max-w-5xl mx-auto px-4 lg:px-6 py-8">
+
+  <div class="flex items-center gap-3 fade-in">
+    <span class="size-11 rounded-lg flex items-center justify-center text-white font-bold text-lg shrink-0" style="background:var(--accent)">S</span>
+    <div>
+      <h1 class="font-heading text-3xl font-bold leading-none">STOCK-IA</h1>
+      <p class="text-sm muted-fg mt-1">Maquette navigable · 8 écrans · gestion mutualisée des pièces détachées auto et moto</p>
+    </div>
+  </div>
+
+  <section class="mt-6 cardx p-4 lg:p-5 fade-in d1">
+    <h2 class="font-heading text-lg font-semibold">Parcours conseillé (démo 8 min)</h2>
+    <p class="text-sm muted-fg mt-1 max-w-prose">Connexion → Accueil → Demander une pièce → Ruptures → Validations. Les écrans sont reliés : « Traiter » depuis Ruptures ouvre la demande, « Confirmer la demande » aboutit aux Validations. Sur chaque écran d'application, la navigation est une barre latérale à gauche : elle apparaît au survol du bord gauche (ou via le burger sur mobile).</p>
+  </section>
+
+  <h2 class="font-heading text-lg font-semibold mt-8 mb-3 fade-in d2">Les 8 écrans</h2>
+  <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+
+    <a href="login.html" class="cardx p-4 block no-underline fade-in d1">
+      <span class="num text-xs muted-fg font-semibold">01</span>
+      <h3 class="font-heading font-semibold mt-1">Connexion</h3>
+      <p class="text-sm muted-fg mt-1">Formulaire de session, première visite, sécurité.</p>
+    </a>
+
+    <a href="accueil.html" class="cardx p-4 block no-underline fade-in d1">
+      <span class="num text-xs muted-fg font-semibold">02</span>
+      <h3 class="font-heading font-semibold mt-1">Accueil</h3>
+      <p class="text-sm muted-fg mt-1">5 chiffres clés, priorités, transferts, dormant.</p>
+    </a>
+
+    <a href="demande.html" class="cardx p-4 block no-underline fade-in d2">
+      <span class="num text-xs muted-fg font-semibold">03</span>
+      <h3 class="font-heading font-semibold mt-1">Demander une pièce</h3>
+      <p class="text-sm muted-fg mt-1">Écran central : verdict, 3 étapes, confirmation.</p>
+    </a>
+
+    <a href="ruptures.html" class="cardx p-4 block no-underline fade-in d2">
+      <span class="num text-xs muted-fg font-semibold">04</span>
+      <h3 class="font-heading font-semibold mt-1">Ruptures</h3>
+      <p class="text-sm muted-fg mt-1">Pièces bloquantes par criticité, bouton « Traiter ».</p>
+    </a>
+
+    <a href="dormants.html" class="cardx p-4 block no-underline fade-in d3">
+      <span class="num text-xs muted-fg font-semibold">05</span>
+      <h3 class="font-heading font-semibold mt-1">Stocks dormants</h3>
+      <p class="text-sm muted-fg mt-1">Sélecteur 6 / 12 / 24 mois, où redistribuer.</p>
+    </a>
+
+    <a href="previsions.html" class="cardx p-4 block no-underline fade-in d3">
+      <span class="num text-xs muted-fg font-semibold">06</span>
+      <h3 class="font-heading font-semibold mt-1">Prévisions</h3>
+      <p class="text-sm muted-fg mt-1">Couverture et estimations à 1, 3 et 6 mois.</p>
+    </a>
+
+    <a href="assistant.html" class="cardx p-4 block no-underline fade-in d4">
+      <span class="num text-xs muted-fg font-semibold">07</span>
+      <h3 class="font-heading font-semibold mt-1">Assistant</h3>
+      <p class="text-sm muted-fg mt-1">Questions en français, réponse chiffrée et sourcée.</p>
+    </a>
+
+    <a href="validations.html" class="cardx p-4 block no-underline fade-in d4">
+      <span class="num text-xs muted-fg font-semibold">08</span>
+      <h3 class="font-heading font-semibold mt-1">Validations</h3>
+      <p class="text-sm muted-fg mt-1">Bon part, décision humaine, réception.</p>
+    </a>
+
+  </div>
+
+  <p class="text-sm muted-fg mt-8 fade-in d4">Hackathon Code4Sud × Oreus · sujet 2 : mutualiser les pièces détachées des garages · SGAMI Sud, ministère de l'Intérieur · équipe 06.</p>
+</div>
+</body>
+</html>

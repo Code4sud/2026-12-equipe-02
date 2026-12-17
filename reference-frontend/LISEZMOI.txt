@@ -1,0 +1,24 @@
+STOCK-IA : maquette pour le hackathon Code4Sud x Oreus (equipe 06)
+
+Ce dossier contient les deux livrables a zipper tels quels :
+
+1) maquette-html/
+   La maquette navigable en pages HTML statiques (9 ecrans).
+
+
+2) projet-tsx/
+   Le meme produit transcrit en React + TypeScript + Vite,
+   pret a integrer le backend. C'est ce projet qu'il faut envoyer
+   au developpeur qui a le back.
+
+Pour zipper : clic droit sur le dossier STOCK-IA > Compresser en ZIP.
+Ne rien ajouter ni retirer : le zip doit contenir ces trois elements
+(maquette-html, projet-tsx, LISEZMOI.txt).
+
+Pour lancer le projet TSX (cote developpeur) :
+   (Commandes d'installation à définir)
+   (Commandes de lancement à définir)
+
+Points d'intégration backend : voir projet-tsx/README.md et les
+marqueurs d'intégration backend dans projet-tsx/src/screens/*.tsx.
+La configuration de la charte se fait dans les fichiers de style du projet.

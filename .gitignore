@@ -5,3 +5,14 @@ dist/
 __pycache__/
 .venv/
 .DS_Store
+STOCK-IA-LIVRAISON/state/
+!.env.example
+data/raw/*
+!data/raw/.gitkeep
+*.csv
+!data/demo/*.csv
+.pytest_cache/
+
+.ruff_cache/
+
+/archives/

@@ -1,0 +1,121 @@
+.adminSpace {
+  min-width: 0;
+}
+.adminTools,
+.adminMenu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 14px 0;
+}
+.adminTools a {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.adminStats,
+.adminFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 12px;
+}
+.adminStats.panels,
+.adminFields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+}
+.adminStats article {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.adminStats strong {
+  display: block;
+  font-size: 26px;
+  margin-top: 8px;
+}
+.adminSpace small,
+.adminSpace label,
+.passwordBox label {
+  display: block;
+  white-space: normal;
+}
+.adminSpace label input,
+.adminSpace label select,
+.passwordBox input {
+  width: 100%;
+  display: block;
+}
+.passwordBox {
+  padding: 14px 0;
+}
+.passwordBox meter {
+  accent-color: var(--accent);
+}
+.passwordBox .flex {
+  margin-top: 10px;
+}
+.adminMenu {
+  width: 210px;
+  align-items: stretch;
+  flex-direction: column;
+}
+.adminSpace pre {
+  max-width: min(440px, 70vw);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 300px;
+  overflow: auto;
+}
+.adminSpace td {
+  vertical-align: top;
+}
+.adminSpace dialog {
+  max-width: min(780px, 95vw);
+}
+.adminSpace [data-level="Sécurité"] {
+  background: #f1e8ff;
+  color: #6b21a8;
+}
+.adminSpace [data-level="Avertissement"] {
+  background: #fff1df;
+  color: #92400e;
+}
+.adminSpace [data-level="Erreur"] {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.adminSpace [data-level="Succès"] {
+  background: #dcfce7;
+  color: #166534;
+}
+.adminSpace [data-level="Information"] {
+  background: #dbeafe;
+  color: #1e40af;
+}
+nav details summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  cursor: pointer;
+}
+nav details summary svg {
+  flex: none;
+}
+nav details summary:after {
+  content: "⌄";
+  margin-left: auto;
+}
+nav details a {
+  font-size: 12px;
+  padding-left: 22px;
+}
+@media (min-width: 768px) {
+  aside:not(:hover):not(:focus-within):not(.expanded)
+    nav
+    details
+    :is(summary span, a, summary:after) {
+    display: none;
+  }
+}

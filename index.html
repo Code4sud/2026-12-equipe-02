@@ -1,12 +1,416 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Équipe 02 — Hackathon IA Code4Sud × Oreus</title>
-</head>
-<body>
-  <h1>Page de départ de l'équipe 02</h1>
-  <p>Remplacez cette page par votre projet. Elle est publiée automatiquement sur GitHub Pages.</p>
-</body>
-</html>
+<!doctype html><html lang="fr"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>STOCK-IA</title><style>:root {
+  color-scheme: dark;
+  --bg: #0f172a;
+  --panel: #16233b;
+  --panel-2: #1e293b;
+  --border: #2b3b55;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --accent-2: #0ea5e9;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+}
+* { box-sizing: border-box; }
+html { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  padding: 1rem 1.6rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+header b {
+  font-size: 1.05rem;
+  letter-spacing: 0.03em;
+  color: var(--accent);
+}
+header em {
+  font-style: normal;
+  color: var(--muted);
+}
+header a {
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 500;
+  padding: 0.35rem 0.75rem;
+  border-radius: 8px;
+}
+header a:hover { background: var(--panel-2); color: var(--accent); }
+header small { margin-left: auto; color: var(--muted); }
+header small a { padding: 0.25rem 0.6rem; border: 1px solid var(--border); }
+
+main { padding: 1.6rem; max-width: 1200px; margin: 0 auto; }
+main > small {
+  display: block;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+}
+h1 { margin: 0.35rem 0 1.1rem; font-size: 1.6rem; }
+h2 {
+  margin: 1.8rem 0 0.7rem;
+  font-size: 1.05rem;
+  color: var(--accent);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.4rem;
+}
+pre {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  white-space: pre-wrap;
+}
+code {
+  background: var(--panel);
+  padding: 0.1rem 0.35rem;
+  border-radius: 5px;
+  font-size: 0.88em;
+}
+
+/* cartes indicateurs */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.9rem;
+  margin: 1rem 0 1.6rem;
+}
+.cards article {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.cards strong {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 1.35rem;
+  color: var(--text);
+}
+
+/* tableaux */
+.scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td {
+  padding: 0.55rem 0.85rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+th {
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  position: sticky;
+  top: 0;
+}
+tr:hover td { background: rgba(56, 189, 248, 0.05); }
+td a { color: var(--accent); text-decoration: none; }
+td a:hover { text-decoration: underline; }
+
+/* badges d'état */
+.r0, .r1, .r2, .r3 {
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.r0 { background: rgba(248, 113, 113, 0.18); color: var(--bad); }
+.r1 { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+.r2 { background: rgba(56, 189, 248, 0.14); color: var(--accent); }
+.r3 { background: rgba(52, 211, 153, 0.14); color: var(--ok); }
+
+/* formulaires */
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin: 0.6rem 0 1.2rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem 0.95rem;
+}
+input[type=text], input[type=number], input:not([type]), select {
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.92rem;
+}
+input[type=number] { width: 5.5rem; }
+input:focus, select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+button {
+  padding: 0.55rem 1.15rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent-2);
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+button:hover { background: #0284c7; }
+form[style] { background: none; border: 0; padding: 0; display: inline; }
+
+footer {
+  margin: 3rem 0 1.5rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 640px) {
+  header { gap: 0.65rem; padding: 0.85rem 1rem; }
+  header small { margin-left: 0; width: 100%; }
+  main { padding: 1rem; }
+}
+
+:root{
+ color-scheme:light;--bg:#f4f6ef;--panel:white;--panel-2:#edf2ed;--border:#dce4dc;
+ --text:#113731;--muted:#526963;--accent:#086856;--accent-2:#113731;
+ --bad:#ac3022;--warn:#925109;--ok:#006642
+}
+header{gap:.65rem;justify-content:center}
+header b{font:italic 950 21px system-ui;color:var(--text);margin-right:2vw}
+header b:first-letter{color:#ef6629}
+header em,header a:hover{background:#def2e7;color:#095647;border-radius:20px;padding:7px 12px;font-weight:650}
+.hero{background:#103630;color:white;position:relative;overflow:hidden;padding:32px 4%;border-radius:22px;margin-bottom:22px}
+.hero small{color:#b9daca;font-size:11px;letter-spacing:.1em;display:block;max-width:54%}
+.hero svg{position:absolute;width:47%;right:0;bottom:0}
+h1{font-size:clamp(29px,3.6vw,48px);letter-spacing:-.05em;line-height:1.15;margin:12px 0 22px}
+.hero a,button{display:inline-block;background:#ff884b;color:#112f29;text-decoration:none;padding:12px 20px;font-weight:750;border-radius:11px}
+.hero a:hover,button:hover{background:#ffad6e}
+form,input,select{min-width:0;max-width:100%}
+input[name=s]{flex:1 1 210px}
+input:not([type]),select{background:white;padding:12px}
+.cards article,form,.scroll{box-shadow:0 4px 12px #16392d06;border-radius:16px}
+.cards article:before{content:"";float:right;background:#2d997c;width:11px;height:11px;border-radius:50%;margin:5px}
+.cards article:nth-child(2):before{background:#508ac2}
+.cards article:nth-child(3):before{background:#ef603d}
+.cards article:nth-child(4):before{background:#fbb23c}
+.cards strong{font-size:clamp(19px,2vw,29px);letter-spacing:-.04em}
+h2{border:0;color:var(--text);font-size:21px;letter-spacing:-.03em}
+.scroll{background:white;max-height:65vh}
+td,th{padding:14px}
+td a{font-weight:700}
+.r2{color:#17547e}
+pre{overflow-wrap:anywhere}
+@media(max-width:760px){
+ header{font-size:13px;gap:4px}header b{width:100%;text-align:center}header small{text-align:center;margin:10px auto}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .cards article{padding:12px;overflow-wrap:anywhere}
+ .cards article:before{display:none}
+ .hero{padding:22px 18px 0}.hero small{max-width:none}.hero svg{position:static;width:100%;display:block;margin-top:8px}
+ form>*{flex-grow:1}
+}
+</style><header><b>/// STOCK-IA</b>
+<em>Démo interactive</em><a href="#inventory">Inventaire</a></header>
+<main><div class="hero"><small>RÉSEAU ATELIERS · AUTO &amp; MOTO</small>
+<h1>État du réseau</h1><a href="#inventory">Explorer les stocks ↓</a><svg viewBox="0 0 540 225" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<circle cx="330" cy="125" r="118" fill="#ffca70"/>
+<path fill="#317668" d="M0 164L95 99 135 118 211 54 305 134 385 87 420 110 490 49 540 80V210H0"/>
+<path fill="#165047" d="M0 186L167 119 230 150 325 109 381 137 540 92V225H0"/>
+<ellipse cx="273" cy="199" rx="241" ry="13" fill="#071f20"/>
+<g stroke="#0c2829" stroke-width="5" stroke-linejoin="round">
+<path fill="#ff733c" d="M49 176L58 141Q63 133 161 119L222 77Q244 63 334 71Q356 73 420 114L488 122 498 165 471 180 72 184Z"/>
+<path fill="#103636" d="M185 118L229 85Q239 78 281 80L272 115ZM287 115L296 80Q341 76 394 112Z"/>
+<path stroke="#78b7a0" stroke-width="7" d="M229 107L252 88M245 107L262 94M314 105L333 87"/>
+<path stroke="#ffcc89" d="M72 141L171 126 470 122"/>
+<path stroke-width="10" d="M189 165H373M51 166H95M458 162H504"/>
+<path d="M306 133h24M462 135h26"/>
+<rect x="57" y="144" width="38" height="13" rx="5" fill="#fff3cd"/>
+<g id="wheel"><circle cx="145" cy="170" r="36" fill="#101f22"/><circle cx="145" cy="170" r="23" fill="#ffedc8"/><circle cx="145" cy="170" r="10" fill="#638e83"/></g>
+<use href="#wheel" x="267"/>
+</g></svg>
+</div><form id="filters"><select aria-label="Magasin" name="m"><option value="Tous" selected>Tous les magasins</option><option value="MAG_01" >MAG_01</option><option value="MAG_02" >MAG_02</option><option value="MAG_03" >MAG_03</option></select><select aria-label="Parc" name="cat"><option value="Toutes" selected>Auto et moto</option><option value="AUTO" >AUTO</option><option value="MOTO" >MOTO</option></select><input name=s aria-label="Recherche" placeholder="Pièce, fabricant, véhicule…">
+<button type=reset>Réinitialiser</button></form>
+<section class=cards><article>Références par site<strong></strong></article>
+<article>Pièces disponibles<strong></strong></article><article>Alertes critiques<strong></strong></article>
+<article>Pièces transférables<strong></strong></article></section>
+<h2 id=inventory>Inventaire</h2>
+<p>Ouvrez une référence pour voir sa compatibilité et son stock de sécurité.</p>
+<div class=scroll><table><thead><tr><th>État<th>Magasin<th>Référence et pièce<th>Parc<th>Disponible<th>Transférable</tr></thead><tbody><tr><td><span class=r0>Critique</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00012</b> · Pièce Divers - Réf. 0001-00012</summary>
+FAB_STD · VEH_AUTO_11 · VEH_AUTO_13<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>0</td><td>0</td></tr><tr><td><span class=r0>Critique</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00065</b> · Pièce Divers - Réf. 0001-00065</summary>
+FAB_STD · VEH_AUTO_13 · VEH_AUTO_09<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>0</td><td>0</td></tr><tr><td><span class=r0>Critique</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00072</b> · GAINE FLEXIBLE D 10 PREMIUM</summary>
+FAB_STD · VEH_AUTO_17 · VEH_AUTO_07<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>0</td><td>0</td></tr><tr><td><span class=r0>Critique</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0110-00084</b> · CLIMATISEUR COMPRESSEUR</summary>
+FAB_STD · VEH_AUTO_10 · VEH_AUTO_17<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>0</td><td>0</td></tr><tr><td><span class=r0>Critique</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>0001-00012</b> · Pièce Divers - Réf. 0001-00012</summary>
+FAB_STD · VEH_AUTO_11 · VEH_AUTO_13<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>0</td><td>0</td></tr><tr><td><span class=r0>Critique</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>OE-2001</b> · FILTRE HUILE MOTO 10W40</summary>
+FAB_EQ_03 · VEH_MOTO_01 · VEH_MOTO_02<br>Stock de sécurité : 6</details></td>
+<td>MOTO</td><td>0</td><td>0</td></tr><tr><td><span class=r0>Critique</span></td><td>MAG_03</td>
+<td><details><summary style="cursor:pointer"><b>0001-00002</b> · Pièce Divers - Réf. 0001-00002</summary>
+FAB_STD · VEH_AUTO_20 · VEH_AUTO_15<br>Stock de sécurité : 2</details></td>
+<td>AUTO</td><td>0</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00225</b> · Pièce Divers - Réf. 0001-00225</summary>
+FAB_STD · VEH_AUTO_19 · VEH_AUTO_07<br>Stock de sécurité : 2</details></td>
+<td>AUTO</td><td>1</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00377</b> · Pièce Divers - Réf. 0001-00377</summary>
+FAB_STD · VEH_AUTO_04 · VEH_AUTO_11<br>Stock de sécurité : 2</details></td>
+<td>AUTO</td><td>1</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00411</b> · Pièce Divers - Réf. 0001-00411</summary>
+FAB_STD · VEH_AUTO_09 · VEH_AUTO_01<br>Stock de sécurité : 2</details></td>
+<td>AUTO</td><td>1</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>0001-00207</b> · FILTRE AIR PREMIUM</summary>
+FAB_STD · VEH_AUTO_13 · VEH_AUTO_19<br>Stock de sécurité : 26</details></td>
+<td>AUTO</td><td>18</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>0001-00408</b> · POMPE EAU THERMOSTAT</summary>
+FAB_STD · VEH_AUTO_12 · VEH_AUTO_20<br>Stock de sécurité : 496</details></td>
+<td>AUTO</td><td>260</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>0001-00620</b> · AMORTISSEUR AVANT</summary>
+FAB_STD · VEH_AUTO_10 · VEH_AUTO_06<br>Stock de sécurité : 58</details></td>
+<td>AUTO</td><td>24</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>0001-00971</b> · ALTERNATEUR 120A</summary>
+FAB_STD · VEH_AUTO_17 · VEH_AUTO_07<br>Stock de sécurité : 36</details></td>
+<td>AUTO</td><td>20</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>0001-02095</b> · RADIATEUR HAUT DE GAMME</summary>
+FAB_STD · VEH_AUTO_10 · VEH_AUTO_04<br>Stock de sécurité : 302</details></td>
+<td>AUTO</td><td>120</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_03</td>
+<td><details><summary style="cursor:pointer"><b>0001-00207</b> · FILTRE AIR PREMIUM</summary>
+FAB_STD · VEH_AUTO_13 · VEH_AUTO_19<br>Stock de sécurité : 26</details></td>
+<td>AUTO</td><td>2</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_03</td>
+<td><details><summary style="cursor:pointer"><b>0001-00408</b> · POMPE EAU THERMOSTAT</summary>
+FAB_STD · VEH_AUTO_12 · VEH_AUTO_20<br>Stock de sécurité : 496</details></td>
+<td>AUTO</td><td>270</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_03</td>
+<td><details><summary style="cursor:pointer"><b>0001-00620</b> · AMORTISSEUR AVANT</summary>
+FAB_STD · VEH_AUTO_10 · VEH_AUTO_06<br>Stock de sécurité : 58</details></td>
+<td>AUTO</td><td>35</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_03</td>
+<td><details><summary style="cursor:pointer"><b>0001-02095</b> · RADIATEUR HAUT DE GAMME</summary>
+FAB_STD · VEH_AUTO_10 · VEH_AUTO_04<br>Stock de sécurité : 302</details></td>
+<td>AUTO</td><td>50</td><td>0</td></tr><tr><td><span class=r1>Élevé</span></td><td>MAG_03</td>
+<td><details><summary style="cursor:pointer"><b>OE-2003</b> · PLAQUETTES AVANT MOTO</summary>
+FAB_EQ_03 · VEH_MOTO_04 · VEH_MOTO_07<br>Stock de sécurité : 4</details></td>
+<td>MOTO</td><td>2</td><td>0</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00002</b> · Pièce Divers - Réf. 0001-00002</summary>
+FAB_STD · VEH_AUTO_20 · VEH_AUTO_15<br>Stock de sécurité : 2</details></td>
+<td>AUTO</td><td>2</td><td>0</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00193</b> · Pièce Divers - Réf. 0001-00193</summary>
+FAB_STD · VEH_AUTO_19 · VEH_AUTO_05<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>7</td><td>3</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00194</b> · Pièce Divers - Réf. 0001-00194</summary>
+FAB_STD · VEH_AUTO_16 · VEH_AUTO_19<br>Stock de sécurité : 8</details></td>
+<td>AUTO</td><td>12</td><td>4</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00207</b> · FILTRE AIR PREMIUM</summary>
+FAB_STD · VEH_AUTO_13 · VEH_AUTO_19<br>Stock de sécurité : 26</details></td>
+<td>AUTO</td><td>26</td><td>0</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00408</b> · POMPE EAU THERMOSTAT</summary>
+FAB_STD · VEH_AUTO_12 · VEH_AUTO_20<br>Stock de sécurité : 496</details></td>
+<td>AUTO</td><td>757</td><td>261</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00620</b> · AMORTISSEUR AVANT</summary>
+FAB_STD · VEH_AUTO_10 · VEH_AUTO_06<br>Stock de sécurité : 58</details></td>
+<td>AUTO</td><td>89</td><td>31</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00699</b> · Pièce Divers - Réf. 0001-00699</summary>
+FAB_STD · VEH_AUTO_01 · VEH_AUTO_07<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>7</td><td>3</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00701</b> · Pièce Divers - Réf. 0001-00701</summary>
+FAB_STD · VEH_AUTO_04 · VEH_AUTO_15<br>Stock de sécurité : 2</details></td>
+<td>AUTO</td><td>3</td><td>1</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00702</b> · GARDE-BOUE ARRIÈRE</summary>
+FAB_STD · VEH_AUTO_10 · VEH_AUTO_02<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>7</td><td>3</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00866</b> · KIT FREINS DISQUE</summary>
+FAB_STD · VEH_AUTO_18 · VEH_AUTO_02<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>5</td><td>1</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00971</b> · ALTERNATEUR 120A</summary>
+FAB_STD · VEH_AUTO_17 · VEH_AUTO_07<br>Stock de sécurité : 36</details></td>
+<td>AUTO</td><td>53</td><td>17</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-01227</b> · Pièce Divers - Réf. 0001-01227</summary>
+FAB_STD · VEH_AUTO_06 · VEH_AUTO_12<br>Stock de sécurité : 6</details></td>
+<td>AUTO</td><td>9</td><td>3</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-02095</b> · RADIATEUR HAUT DE GAMME</summary>
+FAB_STD · VEH_AUTO_10 · VEH_AUTO_04<br>Stock de sécurité : 302</details></td>
+<td>AUTO</td><td>345</td><td>43</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-02478</b> · BOUGIE D&#x27;ALLUMAGE IRIDIUM</summary>
+FAB_STD · VEH_AUTO_09 · VEH_AUTO_11<br>Stock de sécurité : 10</details></td>
+<td>AUTO</td><td>14</td><td>4</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-02490</b> · DÉMARREUR RÉFABRIQUÉ</summary>
+FAB_STD · VEH_AUTO_13 · VEH_AUTO_02<br>Stock de sécurité : 8</details></td>
+<td>AUTO</td><td>13</td><td>5</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0105-00018</b> · BATTERIE AGM 74AH</summary>
+FAB_STD · VEH_AUTO_20 · VEH_AUTO_09<br>Stock de sécurité : 2</details></td>
+<td>AUTO</td><td>2</td><td>0</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0115-00438</b> · CARDAN TRANSMISSION</summary>
+FAB_STD · VEH_AUTO_18 · VEH_AUTO_08<br>Stock de sécurité : 2</details></td>
+<td>AUTO</td><td>3</td><td>1</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>0105-00018</b> · BATTERIE AGM 74AH</summary>
+FAB_STD · VEH_AUTO_20 · VEH_AUTO_09<br>Stock de sécurité : 2</details></td>
+<td>AUTO</td><td>3</td><td>1</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>0110-00084</b> · CLIMATISEUR COMPRESSEUR</summary>
+FAB_STD · VEH_AUTO_10 · VEH_AUTO_17<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>6</td><td>2</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>OE-2002</b> · CHAÎNE GALET MOTO</summary>
+FAB_EQ_03 · VEH_MOTO_04 · VEH_MOTO_05<br>Stock de sécurité : 4</details></td>
+<td>MOTO</td><td>4</td><td>0</td></tr><tr><td><span class=r2>Modéré</span></td><td>MAG_03</td>
+<td><details><summary style="cursor:pointer"><b>OE-2001</b> · FILTRE HUILE MOTO 10W40</summary>
+FAB_EQ_03 · VEH_MOTO_01 · VEH_MOTO_02<br>Stock de sécurité : 6</details></td>
+<td>MOTO</td><td>8</td><td>2</td></tr><tr><td><span class=r3>Stable</span></td><td>MAG_01</td>
+<td><details><summary style="cursor:pointer"><b>0001-00073</b> · Pièce Divers - Réf. 0001-00073</summary>
+FAB_STD · VEH_AUTO_12 · VEH_AUTO_03<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>8</td><td>4</td></tr><tr><td><span class=r3>Stable</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>0001-00002</b> · Pièce Divers - Réf. 0001-00002</summary>
+FAB_STD · VEH_AUTO_20 · VEH_AUTO_15<br>Stock de sécurité : 2</details></td>
+<td>AUTO</td><td>5</td><td>3</td></tr><tr><td><span class=r3>Stable</span></td><td>MAG_02</td>
+<td><details><summary style="cursor:pointer"><b>0001-00065</b> · Pièce Divers - Réf. 0001-00065</summary>
+FAB_STD · VEH_AUTO_13 · VEH_AUTO_09<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>9</td><td>5</td></tr><tr><td><span class=r3>Stable</span></td><td>MAG_03</td>
+<td><details><summary style="cursor:pointer"><b>0001-00012</b> · Pièce Divers - Réf. 0001-00012</summary>
+FAB_STD · VEH_AUTO_11 · VEH_AUTO_13<br>Stock de sécurité : 4</details></td>
+<td>AUTO</td><td>9</td><td>5</td></tr></tbody></table><p hidden style="padding:16px">Aucun résultat. Essayez de réinitialiser les filtres.</p></div></main>
+<script>
+const form = document.querySelector('#filters');
+const normalize = value => value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+function update(){
+ const {m,cat,s} = form.elements;
+ const totals = [0,0,0,0];
+ for(const row of document.querySelectorAll('tbody tr')){
+   const cells = row.cells;
+   row.hidden = (m.value !== 'Tous' && m.value !== cells[1].textContent)
+     || (cat.value !== 'Toutes' && cat.value !== cells[3].textContent)
+     || !normalize(s.value.trim()).split(/\s+/).every(word => normalize(row.textContent).includes(word));
+   if(row.hidden) continue;
+   totals[0]++;
+   totals[1]+=Number(cells[4].textContent);
+   if(row.querySelector('.r0')) totals[2]++;
+   totals[3]+=Number(cells[5].textContent);
+ }
+ document.querySelectorAll('strong').forEach((el,i)=>el.textContent=totals[i]);
+ document.querySelector('.scroll p').hidden=totals[0]>0;
+}
+form.oninput=update;
+form.onreset=()=>setTimeout(update);
+form.onsubmit=event=>event.preventDefault();
+update();
+</script>
