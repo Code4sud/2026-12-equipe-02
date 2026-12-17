@@ -22,7 +22,7 @@ from urllib.parse import urlencode
 import httpx
 
 from .analysis import analyse
-from .cascade import compatible, rank
+from .cascade import compatible, rank, solve
 
 INTENTS = (
     "stock",
@@ -37,10 +37,15 @@ INTENTS = (
     "aide",
     "briefing",
     "action",
+    "pourquoi",
+    "scenario",
+    "comparaison",
 )
-PART_INTENTS = {"stock", "recherche", "offres", "referentiel", "historique", "previsions", "action"}
-REQUIRES_PART = {"recherche", "offres", "referentiel", "action"}
-QTY_INTENTS = {"recherche", "offres", "action"}
+PART_INTENTS = {
+    "stock", "recherche", "offres", "referentiel", "historique", "previsions", "action", "pourquoi", "scenario",
+}
+REQUIRES_PART = {"recherche", "offres", "referentiel", "action", "scenario"}
+QTY_INTENTS = {"recherche", "offres", "action", "pourquoi", "scenario"}
 LABELS = {
     "stock": "Stock",
     "recherche": "Recherche de solution",
@@ -54,6 +59,9 @@ LABELS = {
     "aide": "Aide",
     "briefing": "Briefing du jour",
     "action": "Action à confirmer",
+    "pourquoi": "Explication",
+    "scenario": "Simulation",
+    "comparaison": "Comparaison",
     "inconnu": "Question non reconnue",
 }
 VOCABULARY = set(
@@ -305,6 +313,13 @@ class Context:
     text: str = ""
     partner: str = ""
     supplier: str = ""
+    excluded_stores: list = field(default_factory=list)
+    excluded_suppliers: list = field(default_factory=list)
+    no_transfer: bool = False
+    no_purchase: bool = False
+    base_qty: int | None = None
+    base_store: str = ""
+    topic: str = ""
 
 
 def normalize(question, data):
@@ -341,6 +356,18 @@ def local_intent(t):
         t,
     ):
         return "aide"
+    if re.search(
+        r"^(et |mais )?pourquoi\b|\bexplique|\bjustifie|comment (as[- ]tu|tu as|avez[- ]vous|est[- ]ce) (choisi|decide|calcule)|"
+        r"d'ou (vient|viennent)|sur quoi (te|vous) bases",
+        t,
+    ):
+        return "pourquoi"
+    if re.search(
+        r"^(et |mais )?si\b|\bsimul|scenario|\bsans (le |la |les )?(magasin|mag|transfert|achat|fournisseur|f\d)|"
+        r"\bhors (mag|f\d)|ne (peut|pouvait|pourrait) (pas|plus) ceder",
+        t,
+    ):
+        return "scenario"
     if re.search(
         r"briefing|point du jour|fais (moi )?le point|quoi de neuf|synthese|etat des lieux|resume (de )?(la )?situation|"
         r"situation (du jour|actuelle)|etat de la situation|etat des stocks|tableau de bord|^(et )?aujourd'hui",
@@ -445,6 +472,11 @@ def find_qty(t, parts):
         m = m or re.search(rf"\b(\d{{1,6}})\s*(?:x\s*)?{re.escape(fold(p))}\b", t)
         m = m or re.search(rf"\b{re.escape(fold(p))}\s*x\s*(\d{{1,6}})\b", t)
     m = m or re.search(
+        r"\b(?:voulais|veux|voudrais|voulait|faut|faudrait|fallait|prenais|prends|commandais|demandais)\s+(\d{1,6})\b"
+        r"(?!\s*(?:mois|jours?|j\b|semaines?|ans?|%|€|euros?))",
+        t,
+    )
+    m = m or re.search(
         r"(?:quantite|qte|besoin de|il (?:me|nous) faut|commander|acheter|pour|de)\s*(?:de\s*)?"
         r"(\d{1,6})\b(?!\s*(?:mois|jours?|j\b|semaines?|ans?|%|€|euros?|derniers))",
         t,
@@ -485,7 +517,30 @@ def resolve(data, scope, q, oreus):
     else:
         t_sites = t
     suppliers = {o["supplier"] for o in data[3]}
-    ctx.supplier = next((x for x in sorted(suppliers) if fold(x) in tokens(t)), "")
+    excluded = [
+        m[1]
+        for m in re.finditer(
+            r"\b(?:sans|hors|exclu\w*|except\w*|sauf)\s+(?:le |la |les )?(?:magasin |fournisseur )?([a-z]+[_-]?\d+)",
+            t,
+        )
+    ] + [
+        m[1]
+        for m in re.finditer(
+            r"\b([a-z]+[_-]?\d+)\s+(?:ne (?:peut|pouvait|pourrait) (?:pas|plus)|(?:est|etait|serait) (?:ferme|indisponible|en rupture|en panne))",
+            t,
+        )
+    ]
+    for token in excluded:
+        site = find_stores(token, data)[0]
+        if site:
+            ctx.excluded_stores += site
+            t_sites = re.sub(rf"\b{re.escape(token)}\b", " ", t_sites)
+        ctx.excluded_suppliers += [x for x in suppliers if fold(x) == token]
+    ctx.no_transfer = bool(re.search(r"sans transfert|pas de transfert|aucun transfert", t))
+    ctx.no_purchase = bool(re.search(r"sans (achat|fournisseur)|pas d'achat|aucun achat", t))
+    ctx.supplier = next(
+        (x for x in sorted(suppliers) if fold(x) in tokens(t) and x not in ctx.excluded_suppliers), ""
+    )
     parts = find_parts(t, data)
     stores, ctx.unknown_store = find_stores(t_sites, data)
     vehicles = {
@@ -528,8 +583,14 @@ def resolve(data, scope, q, oreus):
     if intent == "inconnu" and follow and last and last.intent in INTENTS:
         intent = "recherche" if last.intent == "action" else last.intent
         ctx.inherited.append("intent")
+    if (len(parts) >= 2 or len(stores) >= 2) and intent not in ("action", "scenario") and (
+        re.search(r"compar|\bvs\b|versus|differen|\bentre\b|mieux|plutot|\bou\b", t) or intent == "inconnu"
+    ):
+        intent = "comparaison"
     if intent == "inconnu" and parts:
         intent = "recherche" if ctx.qty else "stock"
+    if intent == "pourquoi" and last:
+        ctx.topic = last.intent
     ctx.intent = intent
 
     global_scope = bool(
@@ -549,14 +610,15 @@ def resolve(data, scope, q, oreus):
         if not stores and recent("store"):
             stores = [recent("store")]
             ctx.inherited.append("store")
-        if ctx.qty is None and intent in QTY_INTENTS:
-            same = next(
-                (h.qty for h in reversed(history) if h.qty and (not parts or h.part == parts[0])),
-                None,
-            )
-            if same:
-                ctx.qty = same
-                ctx.inherited.append("qty")
+        same = next(
+            (h.qty for h in reversed(history) if h.qty and (not parts or h.part == parts[0])),
+            None,
+        )
+        ctx.base_qty = same
+        ctx.base_store = recent("store") or ""
+        if ctx.qty is None and intent in QTY_INTENTS and same:
+            ctx.qty = same
+            ctx.inherited.append("qty")
         if not vehicle and intent in QTY_INTENTS | {"referentiel"}:
             vehicle = recent("vehicle") or ""
         if ctx.months is None and last.months and intent == last.intent:
@@ -652,7 +714,9 @@ def do_help(data, scope, ctx, unknown=False):
             head
             + "Je peux consulter le stock d'une pièce, trouver la meilleure solution entre stock local, "
             "transfert et achat, comparer les fournisseurs, lister les équivalences, les ruptures, "
-            "les stocks dormants, les surstocks, les sorties passées et les prévisions.",
+            "les stocks dormants, les surstocks, les sorties passées et les prévisions. Je peux aussi expliquer "
+            "une décision (« pourquoi ? »), simuler un scénario (« et si MAG_03 ne pouvait pas céder ? »), "
+            "comparer des magasins ou des pièces et préparer une ligne de panier.",
             "Citez une référence (ex. M100), un magasin (ex. MAG_01) et une quantité en pièces. "
             "Je garde le contexte : vous pouvez enchaîner avec « et pour MAG_02 ? ».",
         ],
@@ -800,7 +864,9 @@ def do_search(data, scope, ctx):
         lines,
         graph,
         links,
-        [f"Quels équivalents pour {ctx.part} ?", "Quel est le fournisseur le moins cher ?", f"Et pour {qty * 2} pièces ?"],
+        ["Pourquoi ce choix ?"]
+        + ([f"Et si {s['transfers'][0]['store']} ne pouvait pas céder ?"] if s["transfers"] else [f"Et si j'en voulais {qty * 5} ?"])
+        + ["Ajoute-le au panier", f"Quels équivalents pour {ctx.part} ?"],
         solution=s,
         query=dict(store=ctx.store, part=ctx.part, qty=qty, vehicle=ctx.vehicle),
     )
@@ -1221,7 +1287,258 @@ def do_briefing(data, scope, ctx):
     )
 
 
+def describe(s, qty):
+    """Résumé d'une décision de la cascade et de son coût HT."""
+    if s["choice"] == "Local":
+        r = s["local"][0]
+        return f"stock local ({r['available']} {r['part']} disponibles)", D(0), 0
+    if s["choice"] == "Transfert":
+        t = s["transfers"][0]
+        return f"transfert de {t['part']} depuis {t['store']} ({euro(t['fee'])}, {t['days']} j)", D(str(t["fee"])), t["days"]
+    if s["suppliers"]:
+        o = s["suppliers"][0]
+        return f"achat chez {o['supplier']} ({euro(o['total'])} HT, {o['days']} j)", D(str(o["total"])), o["days"]
+    return "aucune solution complète", None, None
+
+
+def do_why(data, scope, ctx):
+    """Détaille la cascade étape par étape pour la dernière demande."""
+    if not ctx.part or not ctx.store:
+        if ctx.topic in HANDLERS and ctx.topic not in ("recherche", "action", "scenario", "pourquoi"):
+            inner = HANDLERS[ctx.topic](data, scope, ctx)
+            method = [l for l in inner["lines"] if "=" in l or l.startswith(("Critique", "Cascade", "Prévision", "Couverture", "Valeur", "Sorties"))]
+            return reply(
+                [f"Voici comment j'ai calculé la réponse « {LABELS.get(ctx.topic, ctx.topic)} »."] + (method or inner["lines"][-1:]),
+                None,
+                inner["links"][:2],
+                inner["suggestions"],
+            )
+        return clarify(
+            "Pourquoi quoi ? Posez d'abord une question sur une pièce, par exemple « Quelle solution pour 4 M100 à MAG_01 ? », puis demandez « Pourquoi ? ».",
+            examples(data, scope)[1:2],
+        )
+    qty = ctx.qty or 1
+    parts = compatible(data[2], ctx.part, ctx.vehicle)
+    s = solve(data, ctx.store, ctx.part, qty, ctx.vehicle, scope)
+    rows = analyse(data)
+    best = s["suppliers"][0] if s["suppliers"] else None
+    summary, cost, _ = describe(s, qty)
+    head = f"J'ai recommandé {summary} pour {qty} × {ctx.part} à {ctx.store}"
+    if s["choice"] == "Transfert" and best:
+        t = s["transfers"][0]
+        head += f" : l'expédition coûte {euro(t['fee'])} contre {euro(best['total'])} HT pour l'achat le mieux noté, soit {euro(t['saving'])} évités."
+    elif s["choice"] == "Achat à confirmer":
+        head += " : ni le stock local ni un autre magasin ne couvrent la demande sans passer sous leur stock de sécurité."
+    elif s["choice"] == "Local":
+        head += " : le stock du magasin suffit, inutile de déplacer ou d'acheter."
+    else:
+        head += "."
+    lines = [head]
+    local = [r for r in rows if r["store"] == ctx.store and r["part"] in parts]
+    lines.append(
+        f"Étape 1 · stock local {ctx.store} : "
+        + (", ".join(f"{r['available']} en {r['part']}" for r in local) or "aucune référence compatible")
+        + f" pour {qty} demandée(s) → "
+        + ("suffisant." if any(r["available"] >= qty for r in local) else "insuffisant.")
+    )
+    if s["choice"] != "Local":
+        donors = sorted(
+            (r for r in rows if r["store"] != ctx.store and r["part"] in parts),
+            key=lambda r: (r["spare"] < qty, -r["spare"], r["store"], r["part"]),
+        )
+        if len(donors) > 4:
+            lines.append(f"Étape 2 · {len(donors)} lignes examinées dans les autres magasins, les 4 plus favorables sont détaillées.")
+        for r in donors[:4]:
+            if scope:
+                verdict = "peut céder" if any(t["store"] == r["store"] and t["part"] == r["part"] for t in s["transfers"]) else "ne peut pas céder"
+                lines.append(f"Étape 2 · {r['store']} / {r['part']} : {verdict} {qty} pièce(s) sans passer sous sa sécurité.")
+            elif r["safety"] is None:
+                lines.append(f"Étape 2 · {r['store']} / {r['part']} : sécurité inconnue (historique ou délai manquant) → exclu par prudence.")
+            else:
+                lines.append(
+                    f"Étape 2 · {r['store']} / {r['part']} : {r['available']} disponibles − sécurité {fr(r['safety'])} "
+                    f"({fr(r['rate'], 3)}/j × {fr(r['lead'])} j × 1,5) = {r['spare']} cessibles → "
+                    + ("éligible." if r["spare"] >= qty else "insuffisant.")
+                )
+        if s["transfers"]:
+            t = s["transfers"][0]
+            lines.append(f"Donneur retenu : {t['store']}, frais d'expédition et délai les plus bas parmi les éligibles ({euro(t['fee'])}, {t['days']} j).")
+        for o in s["suppliers"][:3]:
+            lines.append(
+                f"Étape 3 · {o['supplier']} / {o['part']} : prix {fr(o['pricePoints'])}/60 + délai {fr(o['delayPoints'])}/30 "
+                f"+ disponibilité {o['availabilityPoints']}/10 = {fr(o['score'])}/100 ({euro(o['total'])} HT, {o['days']} j)."
+            )
+    graph = None
+    if s["transfers"] and best:
+        graph = chart("Coût comparé (€ HT)", "eur", [(f"Transfert {s['transfers'][0]['store']}", s["transfers"][0]["fee"]), (f"Achat {best['supplier']}", best["total"])])
+    sugg = [f"Et si j'en voulais {qty * 5} ?"]
+    if s["transfers"]:
+        sugg.insert(0, f"Et si {s['transfers'][0]['store']} ne pouvait pas céder ?")
+    if best:
+        sugg.append(f"Et sans {best['supplier']} ?")
+    return reply(
+        lines,
+        graph,
+        [link("Ouvrir la comparaison complète", "/recherche", store=ctx.store, part=ctx.part, qty=qty, vehicle=ctx.vehicle)],
+        sugg,
+    )
+
+
+def do_scenario(data, scope, ctx):
+    """Recalcule la cascade sur un scénario modifié, sans rien enregistrer."""
+    if not ctx.part:
+        return need_part(data, scope, ctx, "simuler")
+    store = ctx.store or ctx.base_store
+    if not store:
+        return clarify(f"Pour quel magasin demandeur faut-il simuler {ctx.part} ?", [f"Pour {s['id']}" for s in data[0]][:4])
+    base_qty = ctx.base_qty or ctx.qty or 1
+    qty = ctx.qty or base_qty
+    base_store = ctx.base_store or store
+    changes = []
+    if qty != base_qty:
+        changes.append(f"{qty} pièces au lieu de {base_qty}")
+    if store != base_store:
+        changes.append(f"demande de {store} au lieu de {base_store}")
+    if ctx.excluded_stores:
+        changes.append("sans " + ", ".join(ctx.excluded_stores))
+    if ctx.excluded_suppliers:
+        changes.append("sans le fournisseur " + ", ".join(ctx.excluded_suppliers))
+    if ctx.no_transfer:
+        changes.append("sans transfert")
+    if ctx.no_purchase:
+        changes.append("sans achat")
+    if not changes:
+        return clarify(
+            "Quelle hypothèse voulez-vous tester ? Par exemple une autre quantité, un magasin qui ne peut pas céder ou un fournisseur indisponible.",
+            [f"Et si j'en voulais {qty * 5} ?", "Et sans transfert ?", "Et sans achat ?"],
+        )
+    sim = list(data)
+    sim[1] = [
+        r
+        for r in data[1]
+        if r["store"] == store or (r["store"] not in ctx.excluded_stores and not ctx.no_transfer)
+    ]
+    sim[3] = [] if ctx.no_purchase else [o for o in data[3] if o["supplier"] not in ctx.excluded_suppliers]
+    before = solve(data, base_store, ctx.part, base_qty, ctx.vehicle, scope)
+    after = solve(sim, store, ctx.part, qty, ctx.vehicle, scope)
+    d0, c0, j0 = describe(before, base_qty)
+    d1, c1, j1 = describe(after, qty)
+    head = f"Simulation ({', '.join(changes)}) : "
+    head += f"la recommandation reste {d1}." if d0 == d1 else f"la recommandation passe de {d0} à {d1}."
+    if c0 is not None and c1 is not None and c0 != c1:
+        delta = c1 - c0
+        head += f" Coût {euro(c1)} au lieu de {euro(c0)}, soit {'+' if delta > 0 else '−'}{euro(abs(delta))}."
+    if j0 is not None and j1 is not None and j0 != j1:
+        head += f" Délai {j1} j au lieu de {j0} j."
+    lines = [head, f"Situation actuelle : {d0}.", f"Scénario : {d1}."]
+    for t in after["transfers"][:2]:
+        lines.append(f"Donneur possible : {t['store']} ({t['part']}), {euro(t['fee'])}, {t['days']} j.")
+    for o in after["suppliers"][:2]:
+        lines.append(f"Offre : {o['supplier']} / {o['part']}, {o['count']} × {euro(o['price'])} = {euro(o['total'])} HT, {o['days']} j, {fr(o['score'])}/100.")
+    if after["choice"] == "Aucune solution complète":
+        lines.append("Dans ce scénario, aucune source ne couvre toute la quantité : il faudrait fractionner la demande.")
+    lines.append("Simulation uniquement : aucune donnée n'est modifiée et rien n'est réservé.")
+    return reply(
+        lines,
+        chart("Coût HT comparé", "eur", [("Situation actuelle", c0), ("Scénario", c1)]) if c0 is not None and c1 is not None else None,
+        [link("Comparer avec ces quantités", "/recherche", store=store, part=ctx.part, qty=qty, vehicle=ctx.vehicle)],
+        ["Pourquoi ?", "Et sans transfert ?", f"Et si j'en voulais {qty * 2} ?"],
+        query=dict(store=store, part=ctx.part, qty=qty, vehicle=ctx.vehicle),
+    )
+
+
+def do_compare(data, scope, ctx):
+    """Tableau côte à côte de magasins ou de références."""
+    rows = analyse(data, scope)
+    worst = {"Critique": 0, "Élevée": 1, "Modérée": 2, "Stable": 3}
+    if len(ctx.parts) >= 2:
+        parts = ctx.parts[:4]
+        labels = labels_of(data)
+        info = {l["part"]: l for l in data[2]}
+        group = compatible(data[2], parts[0], "")
+        cols, lines, graph_rows = [], [], []
+        for p in parts:
+            sel = [r for r in rows if r["part"] == p and (not ctx.stores or r["store"] in ctx.stores)]
+            avail = sum(r["available"] for r in sel)
+            status = min((r["status"] for r in sel), key=lambda x: worst.get(x, 9), default="—")
+            offer = (rank(data[3], {p}, ctx.qty or 1) or [None])[0]
+            link_ = info.get(p) or {}
+            cols.append(
+                [
+                    labels.get(p, "—"),
+                    f"{link_.get('brand') or '—'} ({link_.get('kind') or '—'})",
+                    ", ".join(v for v in re.split(r"[|,;\s]+", link_.get("vehicles") or "") if v) or "—",
+                    fr(avail),
+                    ", ".join(f"{r['store']} {r['available']}" for r in sel if r["available"]) or "aucun",
+                    status,
+                    f"{offer['supplier']} · {euro(offer['total'])} · {offer['days']} j" if offer else "aucune",
+                ]
+            )
+            graph_rows.append((p, avail))
+            lines.append(
+                f"{p} ({labels.get(p, '—')}) : {fr(avail)} disponible(s){where(ctx)}, statut {status.lower()}"
+                + (f", meilleure offre {offer['supplier']} à {euro(offer['total'])} HT en {offer['days']} j." if offer else ", aucune offre.")
+            )
+        eq = all(p in group for p in parts)
+        head = f"{' et '.join(parts)} {'sont déclarées équivalentes' if eq else 'ne sont pas déclarées équivalentes'}"
+        richest = max(graph_rows, key=lambda x: x[1])
+        head += (
+            f" ; {richest[0]} est la plus disponible avec {fr(richest[1])} pièce(s)."
+            if richest[1]
+            else f" ; aucune n'est disponible{where(ctx)}, il faut transférer ou acheter."
+        )
+        names = ["Désignation", "Fabricant", "Véhicules", "Disponible", "Par magasin", "Statut le plus grave", "Meilleure offre"]
+        table = dict(columns=[""] + parts, rows=[[n] + [c[i] for c in cols] for i, n in enumerate(names)])
+        return reply(
+            [head] + lines,
+            chart("Disponible", "nombre", graph_rows),
+            [link(f"Équivalences de {parts[0]}", "/vehicules"), link("Ouvrir les stocks", "/inventaire")],
+            [f"Quel fournisseur pour {parts[0]} ?", f"Prévision de {parts[0]} à 3 mois ?"],
+            table=table,
+        )
+    stores = ctx.stores[:4]
+    cols, lines, graph_rows = [], [], []
+    for st in stores:
+        sel = [r for r in rows if r["store"] == st and (not ctx.parts or r["part"] in ctx.parts)]
+        value = sum((r["available"] * r["price"] for r in sel), D(0))
+        crit = sum(r["status"] == "Critique" for r in sel)
+        out = sum(not r["available"] for r in sel)
+        dormant = sum((r["locked"] for r in sel if r["dormant"]), D(0))
+        if ctx.part and sel:
+            r = sel[0]
+            cols.append([fr(r["available"]), f"{fr(r['cover'])} j", fr(r["safety"]), str(r["spare"]), r["status"]])
+            lines.append(f"{st} : {r['available']} disponible(s), couverture {fr(r['cover'])} j, cessible {r['spare']}, statut {r['status'].lower()}.")
+            graph_rows.append((st, r["available"]))
+        else:
+            cols.append([str(len(sel)), euro(value), str(out), str(crit), euro(dormant)])
+            lines.append(f"{st} : {euro(value)} de stock disponible, {out} rupture(s), {crit} critique(s), {euro(dormant)} dormant.")
+            graph_rows.append((st, value))
+    if ctx.part:
+        names = ["Disponible", "Couverture", "Sécurité", "Cessible", "Statut"]
+        best = max(graph_rows, key=lambda x: x[1], default=("—", 0))
+        head = (
+            f"Pour {name(data, ctx.part)}, {best[0]} est le mieux pourvu avec {fr(best[1])} pièce(s)."
+            if best[1]
+            else f"{name(data, ctx.part)} n'est disponible dans aucun de ces magasins."
+        )
+    else:
+        names = ["Références", "Valeur disponible", "Ruptures", "Critiques", "Valeur dormante"]
+        exposed = max(zip(stores, cols), key=lambda x: int(x[1][3]))
+        head = f"Comparaison de {' et '.join(stores)} : {exposed[0]} est le plus exposé avec {exposed[1][3]} article(s) critique(s)."
+    table = dict(columns=[""] + stores, rows=[[n] + [c[i] for c in cols] for i, n in enumerate(names)])
+    return reply(
+        [head] + lines,
+        chart("Disponible" if ctx.part else "Valeur disponible par magasin", "nombre" if ctx.part else "eur", graph_rows),
+        [link(f"Ruptures de {st}", "/alertes", store=st, status="Critique") for st in stores[:2]],
+        [f"Quelles ruptures critiques à {stores[0]} ?", "Quels stocks dorment ?"],
+        table=table,
+    )
+
+
 HANDLERS = dict(
+    pourquoi=do_why,
+    scenario=do_scenario,
+    comparaison=do_compare,
     action=do_action,
     briefing=do_briefing,
     stock=do_stock,

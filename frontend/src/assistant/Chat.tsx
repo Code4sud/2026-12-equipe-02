@@ -52,6 +52,7 @@ export type Reply = {
   suggestions: string[];
   write?: boolean;
   action?: Action;
+  table?: { columns: string[]; rows: string[][] };
   solution?: Solution;
   rows?: Row[];
   clarify?: boolean;
@@ -63,6 +64,7 @@ type Entry = {
   error?: string;
   writing?: boolean;
   dismissed?: boolean;
+  typing?: boolean;
 };
 type Saved = { entries: Entry[]; cut: number };
 
@@ -84,7 +86,7 @@ function load(login: string): Saved {
 function save(login: string, value: Saved) {
   const entries = value.entries
     .slice(-KEEP)
-    .map((e) => (e.reply ? { ...e, writing: false, reply: { ...e.reply, rows: undefined } } : e));
+    .map((e) => (e.reply ? { ...e, writing: false, typing: false, reply: { ...e.reply, rows: undefined } } : e));
   const cut = Math.max(0, value.cut - (value.entries.length - entries.length));
   try {
     localStorage.setItem(key(login), JSON.stringify({ entries, cut }));
@@ -143,6 +145,59 @@ function Bars({ chart }: { chart: NonNullable<Reply["chart"]> }) {
   );
 }
 
+/** Affiche progressivement un texte déjà vérifié par le serveur. */
+function Typewriter({ text, animate, onDone }: { text: string; animate?: boolean; onDone: () => void }) {
+  const words = useMemo(() => text.split(/(\s+)/), [text]);
+  const [shown, show] = useState(animate ? 0 : words.length);
+  useEffect(() => {
+    if (!animate) {
+      show(words.length);
+      return;
+    }
+    show(0);
+    const timer = window.setInterval(() => {
+      show((n) => {
+        if (n + 2 >= words.length) {
+          window.clearInterval(timer);
+          window.setTimeout(onDone, 0);
+          return words.length;
+        }
+        return n + 2;
+      });
+    }, 35);
+    return () => window.clearInterval(timer);
+  }, [text, animate]);
+  return (
+    <>
+      {words.slice(0, shown).join("")}
+      {shown < words.length && <span className="chat-caret" aria-hidden />}
+    </>
+  );
+}
+
+function Table({ table }: { table: NonNullable<Reply["table"]> }) {
+  return (
+    <div className="chat-table">
+      <table>
+        <thead>
+          <tr>
+            {table.columns.map((c, i) => (
+              <th key={i}>{c}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((row, i) => (
+            <tr key={i}>
+              {row.map((cell, j) => (j ? <td key={j}>{cell}</td> : <th key={j}>{cell}</th>))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function ActionCard({
   action,
   dismissed,
@@ -186,6 +241,7 @@ function Answer({
   onAsk,
   onNavigate,
   onDismiss,
+  onTyped,
 }: {
   entry: Entry;
   last: boolean;
@@ -193,6 +249,7 @@ function Answer({
   onAsk: (q: string) => void;
   onNavigate?: () => void;
   onDismiss: () => void;
+  onTyped: () => void;
 }) {
   const r = entry.reply!;
   const details = r.lines.filter((l) => l !== r.text);
@@ -212,7 +269,9 @@ function Answer({
           {r.as_of && <span>Données du {new Date(r.as_of).toLocaleDateString("fr-FR")}</span>}
         </div>
         {r.note && <div className="chat-note">↺ {r.note}</div>}
-        <div className={"chat-text" + (entry.writing ? " writing" : "")}>{r.text}</div>
+        <div className={"chat-text" + (entry.writing ? " writing" : "")} aria-label={r.text}>
+          <Typewriter text={r.text} animate={entry.typing} onDone={onTyped} />
+        </div>
         {entry.writing && (
           <div className="chat-writing">
             <Sparkles size={12} /> Oreus reformule la réponse…
@@ -221,6 +280,7 @@ function Answer({
         {r.action && (
           <ActionCard action={r.action} dismissed={entry.dismissed} onDismiss={onDismiss} />
         )}
+        {r.table && <Table table={r.table} />}
         {r.chart && <Bars chart={r.chart} />}
         {details.length > 0 && (
           <details className="chat-details" open={!compact && details.length <= 4}>
@@ -363,6 +423,7 @@ export function Chat({
                 tokens: (e.reply.tokens || 0) + (written.tokens || 0) || null,
                 ...(written.text ? { text: written.text, source: "oreus" as const } : {}),
               },
+              typing: !!written.text,
             }
           : e,
       );
@@ -489,6 +550,7 @@ export function Chat({
                 onAsk={(q) => send(q)}
                 onNavigate={onNavigate}
                 onDismiss={() => patch(e.id, (x) => ({ ...x, dismissed: true }))}
+                onTyped={() => patch(e.id, (x) => ({ ...x, typing: false }))}
               />
             ) : e.error ? (
               <div className="chat-msg bot">

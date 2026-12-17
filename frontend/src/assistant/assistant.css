@@ -488,3 +488,50 @@
   color: #fff;
   animation: chat-pulse 1s ease-in-out infinite;
 }
+.chat-caret {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--accent, #1b5cff);
+  animation: chat-pulse 0.8s steps(2) infinite;
+}
+.chat-table {
+  margin: 10px 0 4px;
+  overflow-x: auto;
+  border: 1px solid var(--border, #dfe6ef);
+  border-radius: 10px;
+}
+.chat-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.chat-table th,
+.chat-table td {
+  padding: 6px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border, #dfe6ef);
+  white-space: nowrap;
+}
+.chat-table thead th {
+  background: var(--surface2, #eef2f8);
+  font-weight: 700;
+}
+.chat-table tbody th {
+  color: var(--muted, #5b6b80);
+  font-weight: 600;
+}
+.chat-table tr:last-child > * {
+  border-bottom: 0;
+}
+.chat-tag.pourquoi,
+.chat-tag.comparaison {
+  background: var(--accent-bg, #eef3ff);
+  color: var(--accent-text, #1b5cff);
+}
+.chat-tag.scenario {
+  background: #f3e8ff;
+  color: #6b21a8;
+}

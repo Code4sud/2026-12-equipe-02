@@ -207,3 +207,31 @@ def test_context_survives_intermediate_question(data):
     result = ask(data, "Le moins cher ?", history)
     assert result["intent"] == "offres"
     assert (result["context"]["part"], result["context"]["qty"]) == ("M100", 4)
+
+
+def test_why_explains_the_cascade(data):
+    first = ask(data, "Quelle solution pour 4 M100 à MAG_01 ?")
+    why = ask(data, "Pourquoi ?", [turn(first, "q")])
+    assert why["intent"] == "pourquoi" and "108 €" in why["text"]
+    assert any(l.startswith("Étape 2 · MAG_03 / M101") and "éligible" in l for l in why["lines"])
+    assert any(l.startswith("Étape 3") for l in why["lines"])
+
+
+def test_scenarios(data):
+    first = ask(data, "Quelle solution pour 4 M100 à MAG_01 ?")
+    history = [turn(first, "q")]
+    no_donor = ask(data, "Et si MAG_03 ne pouvait pas céder ?", history)
+    assert no_donor["intent"] == "scenario" and no_donor["context"]["store"] == "MAG_01"
+    assert "passe de transfert" in no_donor["text"] and "achat chez F3" in no_donor["text"]
+    more = ask(data, "Et si j'en voulais 30 ?", history)
+    assert more["context"]["qty"] == 30 and "30 pièces au lieu de 4" in more["text"]
+    assert ask(data, "Et sans achat ?", history)["intent"] == "scenario"
+
+
+def test_comparisons(data):
+    stores = ask(data, "Compare MAG_01 et MAG_02")
+    assert stores["intent"] == "comparaison" and stores["table"]["columns"] == ["", "MAG_01", "MAG_02"]
+    parts = ask(data, "M100 ou M101 ?")
+    assert parts["intent"] == "comparaison" and "équivalentes" in parts["text"]
+    with pytest.raises(PermissionError):
+        ask(data, "Compare MAG_01 et MAG_02", scope="MAG_01")
