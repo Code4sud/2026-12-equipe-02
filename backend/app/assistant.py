@@ -43,12 +43,15 @@ INTENTS = (
     "suivi",
     "economies",
     "vehicule",
+    "message",
+    "ecran",
 )
 PART_INTENTS = {
     "stock", "recherche", "offres", "referentiel", "historique", "previsions", "action", "pourquoi", "scenario",
+    "message",
 }
 REQUIRES_PART = {"recherche", "offres", "referentiel", "action", "scenario"}
-QTY_INTENTS = {"recherche", "offres", "action", "pourquoi", "scenario"}
+QTY_INTENTS = {"recherche", "offres", "action", "pourquoi", "scenario", "message"}
 LABELS = {
     "stock": "Stock",
     "recherche": "Recherche de solution",
@@ -68,6 +71,8 @@ LABELS = {
     "suivi": "Suivi des demandes",
     "economies": "Économies réalisées",
     "vehicule": "Par véhicule",
+    "message": "Message rédigé",
+    "ecran": "Aide à l'écran",
     "inconnu": "Question non reconnue",
 }
 VOCABULARY = set(
@@ -211,6 +216,13 @@ Commence par la réponse directe, puis l'élément qui justifie la décision. Pa
 Si les faits ne suffisent pas pour répondre, dis-le simplement."""
 
 
+MESSAGE_PROMPT = """Tu rédiges, pour un magasin de pièces détachées, un court message professionnel en français
+adressé à un autre magasin ou à un fournisseur, uniquement à partir des FAITS fournis.
+Commence par « Bonjour <destinataire>, », termine par « Cordialement, » puis le nom de l'expéditeur sur la ligne suivante.
+Trois à cinq phrases, ton courtois et direct. N'invente aucun chiffre, aucune référence, aucun nom. Recopie les nombres tels qu'ils sont écrits.
+Pas de markdown, pas d'objet, pas de signature inventée."""
+
+
 def parse_json(content):
     content = content.strip()
     if content.startswith("```"):
@@ -266,7 +278,7 @@ def classify(question, history=()):
     )
 
 
-def write(question, ctx, facts):
+def write(question, ctx, facts, kind="answer"):
     """Réponse rédigée par Oreus, rejetée si elle cite un nombre absent des faits."""
     context = ", ".join(
         f"{k}={v}"
@@ -280,7 +292,7 @@ def write(question, ctx, facts):
     )
     content, usage = complete(
         [
-            {"role": "system", "content": WRITE_PROMPT},
+            {"role": "system", "content": MESSAGE_PROMPT if kind == "message" else WRITE_PROMPT},
             {
                 "role": "user",
                 "content": f"Question : {question}\nContexte : {context}\nFAITS :\n"
@@ -293,6 +305,8 @@ def write(question, ctx, facts):
     if text.startswith(("{", "[")):
         return None, usage
     allowed = numbers(" ".join(facts)) | numbers(question) | numbers(context)
+    if kind == "message" and not text.lower().startswith("bonjour"):
+        return None, usage
     if not text or len(text) > 1200 or not numbers(text) <= allowed:
         return None, usage
     return text, usage
@@ -327,6 +341,7 @@ class Context:
     base_store: str = ""
     topic: str = ""
     vehicle_explicit: bool = False
+    page: str = ""
     ticket: int | None = None
     activity: object = None
 
@@ -365,6 +380,22 @@ def local_intent(t):
         t,
     ):
         return "aide"
+    if re.search(
+        r"(cette|la|cet|l') ?(page|ecran|vue|tableau)\b.*\b(explique|sert|montre|signifie|lire|utiliser|veut dire)|"
+        r"\b(explique|decri)\w*[- ]?(moi|nous)? (cette|la|cet|l') ?(page|ecran|vue|tableau)|ou suis[- ]je|"
+        r"(que|qu'est[- ]ce que?) (veut|veulent) dire|ca veut dire quoi|\bsignifie\b|\bdefinition\b|"
+        r"c'?est quoi (la |le |l'|les )?(colonne|notion|indicateur|terme|statut)|"
+        r"c'?est quoi (le |la |l'|un |une )?(" + "|".join(GLOSSARY_WORDS) + r")\b",
+        t,
+    ):
+        return "ecran"
+    if re.search(
+        r"\bredig|\becri[st]\w*[- ](moi |nous )?(un |le |la |une )?(message|mail|courriel|demande|relance)|"
+        r"\bprepare\w*[- ](moi |nous )?(un |le |une )?(message|mail|courriel|relance)|\brelance\w*\b.*\b(mag|f\d|fournisseur|transfert|demande|commande)|"
+        r"\b(message|mail|courriel) (a|pour|au|aux) ",
+        t,
+    ):
+        return "message"
     if re.search(
         r"^(et |mais )?pourquoi\b|\bexplique|\bjustifie|comment (as[- ]tu|tu as|avez[- ]vous|est[- ]ce) (choisi|decide|calcule)|"
         r"d'ou (vient|viennent)|sur quoi (te|vous) bases",
@@ -533,6 +564,9 @@ def resolve(data, scope, q, oreus):
     donor = re.search(
         r"\b(?:depuis|de chez|en provenance d[eu]|venant d[eu]|pris a)\s+(?:le\s+)?(?:magasin\s+)?(mag[\s_-]*\d+)",
         t,
+    ) or re.search(
+        r"\b(?:demande|message|mail|courriel|relance|ecri\w*|redige\w*)\s+(?:de transfert\s+)?(?:a|au|pour)\s+(?:le\s+)?(?:magasin\s+)?(mag[\s_-]*\d+)",
+        t,
     )
     if donor:
         ctx.partner = (find_stores(donor[1], data)[0] or [""])[0]
@@ -571,6 +605,7 @@ def resolve(data, scope, q, oreus):
     }
     vehicle = next((v for v in sorted(vehicles) if fold(v) in tokens(t)), "")
     ctx.vehicle_explicit = bool(vehicle)
+    ctx.page = (getattr(q, "page", "") or "").strip("/").split("/")[0]
     number = re.search(r"(?:\bn ?°|\bno\b\.?|\bnumero\b|#)\s*(\d{1,7})\b", t) or re.search(
         r"\b(?:transfert|demande|commande)\s+(\d{1,7})\s*(?:\?|$)", t
     )
@@ -592,6 +627,8 @@ def resolve(data, scope, q, oreus):
         and re.match(r"(oui|ok|d'accord|vas[- ]y|go|confirme|valide|parfait)\b", t)
     ):
         intent = "action"
+    if intent == "ecran" and parts and not re.search(r"page|ecran|colonne|signifie|veut dire|definition|notion|terme", t):
+        intent = "stock"
     if not parts and intent in PART_INTENTS | {"inconnu"}:
         parts = find_parts(t, data, fuzzy=True)
     follow = bool(history) and (
@@ -746,7 +783,8 @@ def do_help(data, scope, ctx, unknown=False):
             "transfert et achat, comparer les fournisseurs, lister les équivalences, les ruptures, "
             "les stocks dormants, les surstocks, les sorties passées et les prévisions. Je peux aussi expliquer "
             "une décision (« pourquoi ? »), simuler un scénario (« et si MAG_03 ne pouvait pas céder ? »), "
-            "comparer des magasins ou des pièces et préparer une ligne de panier.",
+            "comparer des magasins ou des pièces, préparer une ligne de panier, rédiger un message "
+            "(« rédige la demande à MAG_03 ») ou expliquer l'écran ouvert (« explique-moi cette page »).",
             "Citez une référence (ex. M100), un magasin (ex. MAG_01) et une quantité en pièces. "
             "Je garde le contexte : vous pouvez enchaîner avec « et pour MAG_02 ? ».",
         ],
@@ -1565,6 +1603,388 @@ def do_compare(data, scope, ctx):
     )
 
 
+# ---------------------------------------------------------------- aide à l'écran
+
+GLOSSARY = {
+    "disponible": (
+        "Disponible",
+        "stock physique moins les quantités réservées : c'est ce qui peut vraiment sortir du magasin.",
+        "disponible = physique − réservé",
+    ),
+    "reserve": (
+        "Réservé",
+        "pièces déjà promises (transferts acceptés, commandes clients) : elles sont en rayon mais plus utilisables.",
+        None,
+    ),
+    "physique": ("Physique", "quantité réellement présente en rayon, réservée ou non.", None),
+    "securite": (
+        "Stock de sécurité",
+        "réserve minimale à garder pour tenir pendant le délai de réapprovisionnement, avec une marge de 50 %.",
+        "sécurité = consommation par jour × délai fournisseur × 1,5",
+    ),
+    "cessible": (
+        "Cessible",
+        "ce qu'un magasin peut donner à un autre sans passer sous son stock de sécurité. Un transfert n'est proposé que si le cessible couvre la demande.",
+        "cessible = disponible − sécurité",
+    ),
+    "couverture": (
+        "Couverture",
+        "nombre de jours pendant lesquels le stock disponible tient au rythme de consommation actuel.",
+        "couverture = disponible ÷ consommation par jour",
+    ),
+    "consommation": (
+        "Consommation par jour",
+        "moyenne des sorties des 180 derniers jours (au moins 30 jours d'historique sont nécessaires).",
+        "consommation = sorties sur 180 j ÷ nombre de jours",
+    ),
+    "seuil": (
+        "Seuil minimum",
+        "quantité minimale fixée pour le magasin ; en dessous, l'article passe en alerte « Sous le seuil ».",
+        None,
+    ),
+    "dormant": (
+        "Stock dormant",
+        "article encore en stock mais sans aucune sortie depuis au moins 6, 12 ou 24 mois.",
+        None,
+    ),
+    "immobilise": (
+        "Valeur immobilisée",
+        "argent bloqué dans un stock dormant ou dans plus de 540 jours de couverture.",
+        "valeur immobilisée = disponible × prix unitaire",
+    ),
+    "surstock": (
+        "Surstock",
+        "plus de 180 jours de couverture : il vaut mieux suspendre les achats ou proposer le stock aux autres magasins.",
+        None,
+    ),
+    "critique": (
+        "Statut critique",
+        "rupture, ou stock qui ne tient pas jusqu'à la prochaine livraison (disponible < consommation × délai).",
+        None,
+    ),
+    "elevee": (
+        "Statut élevé",
+        "sous le seuil minimum, sous le stock de sécurité, ou sorties en hausse de plus de 50 % sur le dernier mois.",
+        None,
+    ),
+    "moderee": (
+        "Statut modéré",
+        "surstock, stock immobilisé, ou historique et délai insuffisants pour calculer la sécurité.",
+        None,
+    ),
+    "note": (
+        "Note fournisseur",
+        "note sur 100 utilisée pour classer les offres : 60 points pour le prix, 30 pour le délai, 10 pour la disponibilité.",
+        "note = prix /60 + délai /30 + disponibilité /10",
+    ),
+    "economie": (
+        "Achat évité",
+        "économie d'un transfert : prix de l'achat le mieux noté moins les frais d'expédition entre magasins.",
+        "achat évité = achat le mieux noté − frais d'expédition",
+    ),
+    "cascade": (
+        "Cascade de décision",
+        "ordre de recherche d'une pièce : stock local, puis transfert depuis un magasin qui peut céder, puis achat chez le fournisseur le mieux noté.",
+        None,
+    ),
+    "equivalent": (
+        "Équivalence",
+        "références d'un même groupe, déclarées interchangeables : la recherche les propose automatiquement.",
+        None,
+    ),
+}
+GLOSSARY_ALIASES = {
+    "disponible": ["disponible", "dispo"],
+    "reserve": ["reserve", "reservee", "reservees", "reserves"],
+    "physique": ["physique"],
+    "securite": ["securite", "stock de securite"],
+    "cessible": ["cessible", "cessibles"],
+    "couverture": ["couverture"],
+    "consommation": ["consommation", "conso", "rythme"],
+    "seuil": ["seuil", "seuil mini", "minimum"],
+    "dormant": ["dormant", "dormants", "dort"],
+    "immobilise": ["immobilise", "immobilisee", "immobilisation", "valeur immobilisee"],
+    "surstock": ["surstock", "surstocks"],
+    "critique": ["critique", "critiques"],
+    "elevee": ["elevee", "eleve"],
+    "moderee": ["moderee", "modere"],
+    "note": ["note", "score", "notation"],
+    "economie": ["achat evite", "economie"],
+    "cascade": ["cascade"],
+    "equivalent": ["equivalent", "equivalence", "equivalents", "equivalences"],
+}
+GLOSSARY_WORDS = sorted({re.escape(a) for v in GLOSSARY_ALIASES.values() for a in v}, key=len, reverse=True)
+
+PAGES = {
+    "": ("Accueil", "la synthèse du réseau : alertes du jour, valeur du stock et accès rapides.", ["Briefing du jour"]),
+    "inventaire": (
+        "Stocks",
+        "chaque article par magasin avec le physique, le réservé, le disponible, la sécurité, la couverture et le statut.",
+        ["C'est quoi la colonne cessible ?", "Quelles ruptures critiques ?"],
+    ),
+    "vehicules": (
+        "Par véhicule",
+        "les pièces compatibles avec un véhicule et leur disponibilité dans chaque magasin.",
+        ["J'ai une V3 à réparer, qu'est-ce qu'on a ?"],
+    ),
+    "recherche": (
+        "Demander une pièce",
+        "la cascade de décision pour une pièce et une quantité : stock local, transferts possibles puis offres fournisseurs notées.",
+        ["C'est quoi la note fournisseur ?", "C'est quoi le cessible ?"],
+    ),
+    "panier": (
+        "Panier",
+        "les lignes de transfert et d'achat préparées, à vérifier avant l'envoi des demandes.",
+        ["Où en sont mes demandes ?"],
+    ),
+    "reception": (
+        "Boîte de réception",
+        "les demandes et messages qui attendent une réponse de votre magasin.",
+        ["Quelles demandes attendent ma validation ?"],
+    ),
+    "commandes": (
+        "Commandes fournisseurs",
+        "les achats envoyés et leur état : en attente, validée, refusée ou annulée.",
+        ["Où en sont mes demandes ?"],
+    ),
+    "mouvements": (
+        "Mouvements",
+        "l'historique des entrées et sorties qui sert à calculer la consommation et les prévisions.",
+        ["C'est quoi la consommation par jour ?"],
+    ),
+    "transferts": (
+        "Transferts intermagasins",
+        "les demandes entre magasins et leur avancement : en attente, accepté, en préparation, expédié, réceptionné.",
+        ["Où en sont mes demandes ?", "Combien a-t-on économisé grâce aux transferts ?"],
+    ),
+    "fournisseurs": (
+        "Fournisseurs",
+        "les offres de chaque fournisseur (prix, délai, minimum de commande) utilisées pour noter les achats.",
+        ["C'est quoi la note fournisseur ?"],
+    ),
+    "validations": (
+        "Validations",
+        "les commandes fournisseurs qui attendent l'accord du central.",
+        ["Où en sont mes demandes ?"],
+    ),
+    "alertes": (
+        "Ruptures et alertes",
+        "les articles classés par gravité (critique, élevée, modérée) avec le motif et l'action conseillée.",
+        ["C'est quoi le statut critique ?", "Quelles ruptures critiques ?"],
+    ),
+    "previsions": (
+        "Prévisions",
+        "la consommation attendue sur les prochains mois et le risque de rupture avant la prochaine livraison.",
+        ["Prévision de M100 à 3 mois ?"],
+    ),
+    "dormants": (
+        "Stocks dormants",
+        "les articles sans sortie depuis 6, 12 ou 24 mois et l'argent qu'ils immobilisent.",
+        ["C'est quoi la valeur immobilisée ?", "Quels stocks dorment ?"],
+    ),
+    "assistant": (
+        "Assistant IA",
+        "la conversation avec l'assistant, qui répond à partir des vraies données du stock.",
+        ["Que sais-tu faire ?"],
+    ),
+    "admin": (
+        "Administration",
+        "les comptes, les droits par magasin, l'import des données et le journal des actions.",
+        [],
+    ),
+}
+
+
+def glossary_terms(t):
+    found = []
+    for key, aliases in GLOSSARY_ALIASES.items():
+        if any(re.search(r"\b" + re.escape(a) + r"\b", t) for a in aliases):
+            found.append(key)
+    return found
+
+
+def do_screen(data, scope, ctx):
+    """Explique la page courante ou un terme de l'application."""
+    terms = glossary_terms(ctx.text)
+    if terms:
+        lines = []
+        for key in terms[:3]:
+            title, meaning, formula = GLOSSARY[key]
+            lines.append(f"{title} : {meaning}" + (f" Formule : {formula}." if formula else ""))
+        rows = analyse(data, scope)
+        example = next(
+            (
+                r
+                for r in rows
+                if r["safety"] is not None and r["available"] and (not ctx.store or r["store"] == ctx.store) and (not ctx.part or r["part"] == ctx.part)
+            ),
+            None,
+        )
+        key = terms[0]
+        if example and key in ("securite", "cessible", "couverture", "consommation", "disponible"):
+            e = example
+            lines.append(
+                f"Exemple réel, {e['part']} à {e['store']} : disponible {e['available']} (physique {e['physical']} − réservé {e['reserved']}), "
+                f"consommation {fr(e['rate'], 3)}/j, délai {fr(e['lead'])} j, sécurité {fr(e['safety'])}, cessible {e['spare']}, couverture {fr(e['cover'])} j."
+            )
+        target = {
+            "securite": "/inventaire", "cessible": "/inventaire", "couverture": "/inventaire", "disponible": "/inventaire",
+            "reserve": "/inventaire", "physique": "/inventaire", "seuil": "/inventaire", "consommation": "/mouvements",
+            "dormant": "/dormants", "immobilise": "/dormants", "surstock": "/alertes", "critique": "/alertes",
+            "elevee": "/alertes", "moderee": "/alertes", "note": "/fournisseurs", "economie": "/transferts",
+            "cascade": "/recherche", "equivalent": "/vehicules",
+        }[key]
+        page = next((v[0] for k, v in PAGES.items() if "/" + k == target), "")
+        return reply(
+            lines,
+            None,
+            [link(f"Voir sur la page {page}", target, store=ctx.store)],
+            [f"Et le {GLOSSARY[k][0].lower()} ?" for k in ("cessible", "couverture", "securite") if k not in terms][:2],
+        )
+    page = ctx.page if ctx.page in PAGES else None
+    if page is None:
+        return reply(
+            [
+                "Je n'ai pas reconnu l'écran ouvert. Ouvrez une page puis demandez « Explique-moi cette page », "
+                "ou demandez le sens d'un terme : disponible, sécurité, cessible, couverture, dormant, note fournisseur…"
+            ],
+            None,
+            [],
+            ["C'est quoi le cessible ?", "C'est quoi la note fournisseur ?"],
+        )
+    title, what, sugg = PAGES[page]
+    lines = [f"Vous êtes sur « {title} » : cette page montre {what}"]
+    keys = {
+        "inventaire": ["disponible", "securite", "cessible", "couverture"],
+        "recherche": ["cascade", "cessible", "note"],
+        "alertes": ["critique", "elevee", "moderee"],
+        "dormants": ["dormant", "immobilise"],
+        "transferts": ["economie"],
+        "fournisseurs": ["note"],
+        "previsions": ["consommation"],
+        "mouvements": ["consommation"],
+        "vehicules": ["equivalent"],
+    }.get(page, [])
+    for k in keys:
+        name_, meaning, formula = GLOSSARY[k]
+        lines.append(f"{name_} : {meaning}" + (f" ({formula})" if formula else ""))
+    if scope and page in ("inventaire", "alertes", "dormants"):
+        lines.append(f"Vous ne voyez que les données de {scope}, selon les droits de votre compte.")
+    return reply(lines, None, [], sugg or ["Que sais-tu faire ?"])
+
+
+# ---------------------------------------------------------------- rédaction
+
+def do_message(data, scope, ctx):
+    """Prépare un message de demande de transfert, de commande ou de relance."""
+    act = load_activity(ctx) if ctx.ticket else None
+    if ctx.ticket and act:
+        row = next((r for r in act["transfers"] if r["id"] == ctx.ticket), None)
+        if row:
+            mine = scope or row["receiver"]
+            other = row["donor"] if mine == row["receiver"] else row["receiver"]
+            state = TRANSFER_STATES.get(row["state"], row["state"])
+            body = (
+                f"Bonjour {other},\n\n"
+                f"Je reviens vers vous au sujet de la demande de transfert n°{row['id']} : {row['qty']} × "
+                f"{name(data, row['part'])} de {row['donor']} vers {row['receiver']}, actuellement « {state} ».\n"
+                "Pourriez-vous nous indiquer quand elle pourra avancer ? Merci d'avance.\n\n"
+                f"Cordialement,\n{mine}"
+            )
+            facts = [
+                f"Relance pour la demande de transfert n°{row['id']} : {row['qty']} × {row['part']} de {row['donor']} vers {row['receiver']}, état {state}.",
+                f"Destinataire : {other}. Expéditeur : {mine}.",
+            ]
+            return reply(
+                [f"Voici une relance pour {other} au sujet du transfert n°{row['id']}."] + facts,
+                None,
+                [link(f"Ouvrir la demande n°{row['id']}", "/transferts", id=row["id"])],
+                ["Où en sont mes demandes ?"],
+                draft=dict(to=other, subject=f"Relance transfert n°{row['id']} · {row['part']}", body=body, facts=facts),
+            )
+    if not ctx.part:
+        return need_part(data, scope, ctx, "rédiger un message")
+    if not ctx.store:
+        return clarify(
+            f"Pour quel magasin demandeur dois-je rédiger le message sur {ctx.part} ?",
+            [f"Pour {s['id']}" for s in data[0]][:4],
+        )
+    qty = ctx.qty or 1
+    s = solve(data, ctx.store, ctx.part, qty, ctx.vehicle, scope)
+    rows = {(r["store"], r["part"]): r for r in analyse(data)}
+    local = rows.get((ctx.store, ctx.part))
+    have = local["available"] if local else 0
+    wants_order = bool(ctx.supplier) or bool(re.search(r"fournisseur|commande|achat|achete", ctx.text))
+    transfer = None
+    if not wants_order and s["transfers"]:
+        transfer = next((t for t in s["transfers"] if t["store"] == ctx.partner), None) if ctx.partner else s["transfers"][0]
+    if transfer:
+        donor = transfer["store"]
+        r = rows.get((donor, transfer["part"]))
+        urgent = local is not None and local["status"] == "Critique"
+        stock_line = (
+            f"D'après l'outil, vous pouvez céder {r['spare']} pièce(s) sans passer sous votre stock de sécurité."
+            if r and not scope
+            else "D'après l'outil, vous pouvez en céder sans passer sous votre stock de sécurité."
+        )
+        body = (
+            f"Bonjour {donor},\n\n"
+            f"{ctx.store} a besoin de {qty} × {name(data, transfer['part'])}"
+            + (f" en remplacement de {ctx.part}" if transfer["part"] != ctx.part else "")
+            + f". Notre stock disponible est de {have} pièce(s)"
+            + (", l'article est en rupture critique chez nous" if urgent else "")
+            + ".\n"
+            + stock_line
+            + f"\nLe transfert coûterait {euro(transfer['fee'])} d'expédition pour {transfer['days']} j de délai"
+            + (f", et éviterait {euro(transfer['saving'])} d'achat" if transfer.get("saving") is not None else "")
+            + ".\n\nPouvez-vous nous confirmer l'envoi ? Merci d'avance.\n\n"
+            f"Cordialement,\n{ctx.store}"
+        )
+        facts = [
+            f"Demande de transfert de {qty} × {name(data, transfer['part'])} de {donor} vers {ctx.store}.",
+            f"Stock disponible à {ctx.store} : {have}." + (" Rupture critique." if urgent else ""),
+            stock_line,
+            f"Expédition {euro(transfer['fee'])}, délai {transfer['days']} j"
+            + (f", achat évité {euro(transfer['saving'])}." if transfer.get("saving") is not None else "."),
+            f"Destinataire : {donor}. Expéditeur : {ctx.store}.",
+        ]
+        return reply(
+            [f"Voici un message pour demander {qty} × {transfer['part']} à {donor}."] + facts,
+            None,
+            [link("Créer la demande de transfert", "/recherche", store=ctx.store, part=ctx.part, qty=qty, vehicle=ctx.vehicle)],
+            ["Ajoute-le au panier", "Rédige plutôt une commande fournisseur"],
+            draft=dict(to=donor, subject=f"Demande de transfert · {qty} × {transfer['part']}", body=body, facts=facts),
+        )
+    offers = s["suppliers"]
+    offer = (next((o for o in offers if o["supplier"] == ctx.supplier), None) if ctx.supplier else None) or (offers[0] if offers else None)
+    if not offer:
+        return reply(
+            [f"Aucun magasin ne peut céder {qty} × {ctx.part} et aucune offre fournisseur n'est disponible : je n'ai rien à rédiger."],
+            None,
+            [link("Ouvrir la comparaison", "/recherche", store=ctx.store, part=ctx.part, qty=qty)],
+            [f"Quels équivalents pour {ctx.part} ?"],
+        )
+    body = (
+        f"Bonjour {offer['supplier']},\n\n"
+        f"Nous souhaitons commander {offer['count']} × {name(data, offer['part'])} pour le magasin {ctx.store}, "
+        f"au prix de {euro(offer['price'])} HT l'unité, soit {euro(offer['total'])} HT, avec une livraison annoncée sous {offer['days']} j.\n"
+        "Pouvez-vous nous confirmer la disponibilité et la date d'expédition ?\n\n"
+        f"Cordialement,\n{ctx.store}"
+    )
+    facts = [
+        f"Commande de {offer['count']} × {name(data, offer['part'])} chez {offer['supplier']} pour {ctx.store}.",
+        f"Prix {euro(offer['price'])} HT l'unité, total {euro(offer['total'])} HT, délai {offer['days']} j.",
+        f"Destinataire : {offer['supplier']}. Expéditeur : {ctx.store}.",
+    ]
+    return reply(
+        [f"Voici un message de commande pour {offer['supplier']}."] + facts,
+        None,
+        [link("Comparer les offres", "/recherche", store=ctx.store, part=ctx.part, qty=qty)],
+        ["Commande plutôt chez F2", "Ajoute-le au panier"],
+        draft=dict(to=offer["supplier"], subject=f"Commande · {offer['count']} × {offer['part']}", body=body, facts=facts),
+    )
+
+
 TRANSFER_STATES = {
     "pending": "en attente",
     "accepted": "accepté",
@@ -1772,6 +2192,8 @@ def do_vehicle(data, scope, ctx):
 
 
 HANDLERS = dict(
+    message=do_message,
+    ecran=do_screen,
     suivi=do_tracking,
     economies=do_savings,
     vehicule=do_vehicle,
@@ -1792,7 +2214,7 @@ HANDLERS = dict(
 )
 
 
-WRITABLE = set(INTENTS) - {"aide", "action"}
+WRITABLE = set(INTENTS) - {"aide", "action", "ecran"}
 
 
 def answer(data, scope, q, activity=None) -> dict:
@@ -1855,10 +2277,10 @@ def answer(data, scope, q, activity=None) -> dict:
     )
 
 
-def rewrite(question, context, facts):
+def rewrite(question, context, facts, kind="answer"):
     """Seconde étape : Oreus reformule les faits déjà affichés."""
     try:
-        text, used = write(question, context, [f for f in facts if f][:14])
+        text, used = write(question, context, [f for f in facts if f][:14], kind)
     except OreusFailure as failure:
         return dict(text=None, status=failure.status.replace("analyse locale", "réponse calculée localement"), tokens=None)
     if not text:

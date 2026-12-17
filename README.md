@@ -63,6 +63,9 @@ La bulle en bas à droite ouvre l’assistant sur toutes les pages. La page **As
 
 Les chiffres sont toujours calculés localement et la réponse calculée s’affiche immédiatement. Avec Oreus configuré, une question que l’analyse locale ne comprend pas est interprétée avec l’historique, puis chaque réponse est reformulée en arrière-plan à partir des seuls faits calculés. Un texte qui cite un nombre absent de ces faits est rejeté au profit de la réponse calculée. `OREUS_BASE_URL` accepte `https://app.oreus.ai` ou l’URL complète se terminant par `/api/v1/external/inference`.
 
+- **Rédaction** : « Rédige la demande à MAG_03 », « Écris un message de commande au fournisseur », « Rédige une relance pour le transfert n°12 » préparent un message prêt à copier (rédigé par Oreus, chiffres vérifiés ; rien n'est envoyé automatiquement).
+- **Aide à l'écran** : « Explique-moi cette page » décrit la page ouverte ; « C'est quoi la colonne cessible ? » donne la définition, la formule et un exemple réel.
+
 ## Trouver une pièce et passer une commande interne
 
 Dans **Par véhicule**, choisir le magasin et l’identifiant du véhicule. La liste complète est filtrable par référence, désignation ou fabricant. Choisir **Comparer et commander**, renseigner la quantité puis cliquer sur **Comparer**. Le niveau 3 propose un bouton de commande pour chaque offre. Vérifier la référence, le minimum, le montant HT et la recommandation de la cascade avant confirmation.

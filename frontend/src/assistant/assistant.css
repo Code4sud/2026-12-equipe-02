@@ -535,3 +535,55 @@
   background: #f3e8ff;
   color: #6b21a8;
 }
+.chat-draft {
+  margin: 10px 0 4px;
+  border: 1px solid var(--border, #dfe6ef);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  overflow: hidden;
+}
+.chat-draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  background: var(--surface2, #eef2f8);
+  border-bottom: 1px solid var(--border, #dfe6ef);
+}
+.chat-draft-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #dfe6ef);
+  background: var(--surface, #fff);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chat-draft pre {
+  margin: 0;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.chat-draft pre.writing {
+  opacity: 0.55;
+}
+.chat-draft small {
+  display: block;
+  padding: 0 12px 8px;
+  color: var(--muted, #5b6b80);
+  font-size: 11px;
+}
+.chat-tag.message,
+.chat-tag.ecran {
+  background: #e7f7ef;
+  color: #166534;
+}

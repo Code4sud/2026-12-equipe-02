@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
+  Copy,
+  Check,
   ArrowRight,
   Bot,
   Mic,
@@ -31,6 +33,8 @@ type Action = {
   query: Query;
   revision: string;
 };
+type Draft = { to: string; subject: string; body: string; facts: string[]; oreus?: boolean };
+
 export type Reply = {
   intent: string;
   label: string;
@@ -53,6 +57,7 @@ export type Reply = {
   write?: boolean;
   action?: Action;
   table?: { columns: string[]; rows: string[][] };
+  draft?: Draft;
   solution?: Solution;
   rows?: Row[];
   clarify?: boolean;
@@ -198,6 +203,42 @@ function Table({ table }: { table: NonNullable<Reply["table"]> }) {
   );
 }
 
+function DraftCard({ draft, writing }: { draft: Draft; writing?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    const text = `Objet : ${draft.subject}\n\n${draft.body}`;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  }
+  return (
+    <div className="chat-draft">
+      <div className="chat-draft-head">
+        <span>
+          <b>À :</b> {draft.to} · <b>Objet :</b> {draft.subject}
+        </span>
+        <button type="button" onClick={copy} disabled={writing}>
+          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copié" : "Copier"}
+        </button>
+      </div>
+      <pre className={writing ? "writing" : ""}>{draft.body}</pre>
+      <small>
+        {draft.oreus ? "Rédigé par Oreus · chiffres vérifiés" : "Modèle calculé à partir des données"} · rien n'est envoyé
+        automatiquement
+      </small>
+    </div>
+  );
+}
+
 function ActionCard({
   action,
   dismissed,
@@ -280,6 +321,7 @@ function Answer({
         {r.action && (
           <ActionCard action={r.action} dismissed={entry.dismissed} onDismiss={onDismiss} />
         )}
+        {r.draft && <DraftCard draft={r.draft} writing={entry.writing} />}
         {r.table && <Table table={r.table} />}
         {r.chart && <Bars chart={r.chart} />}
         {details.length > 0 && (
@@ -408,10 +450,30 @@ export function Chat({
       const context = Object.fromEntries(
         Object.entries(reply.context).filter(([, v]) => v !== null && v !== ""),
       );
+      const draft = reply.draft;
       const written = await api<{ text: string | null; status: string; tokens: number | null }>(
         "assistant/write",
-        { question: q, context, facts: reply.lines.slice(0, 14) },
+        draft
+          ? { question: q, context, facts: draft.facts.slice(0, 14), kind: "message" }
+          : { question: q, context, facts: reply.lines.slice(0, 14) },
       );
+      if (draft) {
+        patch(id, (e) =>
+          e.reply?.draft
+            ? {
+                ...e,
+                writing: false,
+                reply: {
+                  ...e.reply,
+                  status: written.status,
+                  tokens: (e.reply.tokens || 0) + (written.tokens || 0) || null,
+                  draft: written.text ? { ...e.reply.draft, body: written.text, oreus: true } : e.reply.draft,
+                },
+              }
+            : e,
+        );
+        return;
+      }
       patch(id, (e) =>
         e.reply
           ? {
@@ -453,7 +515,7 @@ export function Chat({
     ask("");
     wait(true);
     try {
-      const reply = await api<Reply>("assistant", { question: q, history, store, part: pagePart });
+      const reply = await api<Reply>("assistant", { question: q, history, store, part: pagePart, page: location.pathname });
       patch(id, (e) => ({ ...e, reply }));
       wait(false);
       if (reply.write) polish(id, q, reply);

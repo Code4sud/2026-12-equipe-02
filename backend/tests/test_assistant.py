@@ -270,3 +270,28 @@ def test_vehicle(data):
     assert "A200" in result["text"]
     assert ask(data, "Pièces en rupture pour le V1 ?")["intent"] == "vehicule"
     assert ask(data, "Quel fournisseur pour 4 M100 pour le V1 ?")["intent"] == "recherche"
+
+
+def test_screen_help(data):
+    page = answer(data, None, Chat(question="Explique-moi cette page", page="/inventaire"))
+    assert page["intent"] == "ecran" and "Stocks" in page["text"]
+    assert any(l.startswith("Cessible") for l in page["lines"])
+    term = ask(data, "C'est quoi la colonne cessible ?")
+    assert term["intent"] == "ecran" and "disponible − sécurité" in term["text"]
+    assert any(l.startswith("Exemple réel") for l in term["lines"])
+    assert ask(data, "Que veut dire couverture ?")["intent"] == "ecran"
+    assert ask(data, "C'est quoi le disponible de M100 à MAG_01 ?")["intent"] == "stock"
+    assert ask(data, "Pourquoi ?", [turn(ask(data, "Quelle solution pour 4 M100 à MAG_01 ?"), "q")])["intent"] == "pourquoi"
+
+
+def test_message_drafts(data):
+    first = ask(data, "Quelle solution pour 4 M100 à MAG_01 ?")
+    draft = ask(data, "Rédige la demande à MAG_03", [turn(first, "q")])
+    assert draft["intent"] == "message" and draft["draft"]["to"] == "MAG_03"
+    assert "4 × M101" in draft["draft"]["body"] and draft["draft"]["body"].startswith("Bonjour MAG_03")
+    order = ask(data, "Écris un message de commande au fournisseur", [turn(first, "q")])
+    assert order["draft"]["to"] == "F3" and "116 €" in order["draft"]["body"]
+    relance = answer(data, None, Chat(question="Rédige une relance pour le transfert n°2"), activity())
+    assert relance["draft"]["to"] == "MAG_02" and "n°2" in relance["draft"]["body"]
+    scoped = ask(data, "Rédige la demande à MAG_03 pour 4 M100", scope="MAG_01")
+    assert "27" not in scoped["draft"]["body"] and scoped["draft"]["to"] == "MAG_03"

@@ -177,7 +177,7 @@ def assistant(q: Chat, user=Depends(current)):
 def assistant_write(body: Rewrite, user=Depends(current)):
     if any(len(f) > 600 for f in body.facts):
         raise HTTPException(422, "Faits trop longs")
-    return rewrite(body.question, body.context, body.facts)
+    return rewrite(body.question, body.context, body.facts, body.kind)
 
 
 class ImportConfirmation(BaseModel):

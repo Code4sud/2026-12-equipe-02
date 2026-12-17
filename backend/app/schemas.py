@@ -47,12 +47,14 @@ class Chat(BaseModel):
     qty: int | None = Field(default=None, ge=1, le=100000)
     vehicle: str = Field(default="", max_length=100)
     history: list[Turn] = Field(default_factory=list, max_length=12)
+    page: str = Field(default="", max_length=60)
 
 
 class Rewrite(BaseModel):
     question: str = Field(min_length=2, max_length=500)
     context: Turn
     facts: list[str] = Field(min_length=1, max_length=16)
+    kind: Literal["answer", "message"] = "answer"
 
 
 class Purchase(BaseModel):
