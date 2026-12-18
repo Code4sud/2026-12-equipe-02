@@ -16,3 +16,21 @@ data/raw/*
 .ruff_cache/
 
 /archives/
+
+# Références de conception et fichiers privés
+/reference-frontend*/
+/STOCK-IA_Dataset_Hackathon_3_Magasins/
+/identifiants-magasins.txt
+/acces-stock-ia*
+*.pem
+*.key
+*.sql
+*.dump
+*.backup
+*.zip
+*.log
+*.py[cod]
+build/
+venv/
+Thumbs.db
+/stock-local

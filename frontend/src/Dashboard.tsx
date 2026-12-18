@@ -12,7 +12,6 @@ import {
   Package,
   PackageX,
   Search,
-  Sun,
   TriangleAlert,
   Truck,
 } from "lucide-react";

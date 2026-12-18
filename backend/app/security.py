@@ -102,6 +102,7 @@ def throttle(c, login):
 
 
 def issue(c, login):
+    # Le navigateur reçoit le jeton opaque. PostgreSQL conserve uniquement son empreinte.
     token = secrets.token_urlsafe(32)
     c.execute(
         users.update()

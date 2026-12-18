@@ -12,7 +12,7 @@ flowchart LR
   O -->|intention contrôlée| M
 ```
 
-Le navigateur reçoit un inventaire enrichi des diagnostics sur son périmètre. Chaque recherche relit un instantané transactionnel REPEATABLE READ. Une validation reprend les paramètres, verrouille les stocks en lecture partagée et recalcule la proposition. Si son empreinte a changé, la route renvoie 409. Le journal enregistre la décision et ses arguments. Elle ne modifie aucune quantité.
+Le navigateur reçoit un inventaire enrichi des diagnostics sur son périmètre. Chaque recherche relit un instantané transactionnel REPEATABLE READ. Une validation reprend les paramètres, verrouille les stocks en lecture partagée et recalcule la proposition. Si son empreinte a changé, la route renvoie 409. Le journal enregistre la décision et ses arguments. La route /approve consigne une recommandation. Les actions de transfert, elles, mettent à jour les réservations et les stocks.
 
 ## Modèle relationnel
 
@@ -63,7 +63,7 @@ Requête synthétique de recherche à transmettre depuis une session ouverte.
 
 ## Oreus
 
-Le fichier local oreus-inference-api.json décrit GET /api/v1/external/inference/models et POST /api/v1/external/inference/chat/completions. Son tableau servers est vide. Obtenir auprès des organisateurs l’origine HTTPS, la clé de l’organisation et le modèle autorisé. Renseigner OREUS_BASE_URL sans chemin API, OREUS_API_KEY et OREUS_MODEL dans .env puis relancer Compose. Vérifier Oreus dans Administration appelle le catalogue. Une demande à l’assistant peut consommer le budget de l’organisation.
+Obtenir auprès des organisateurs l’origine HTTPS, la clé de l’organisation et le modèle autorisé. Renseigner OREUS_BASE_URL sans chemin API, OREUS_API_KEY et OREUS_MODEL dans .env puis relancer Compose. Vérifier Oreus dans Administration appelle le catalogue. Une demande à l’assistant peut consommer le budget de l’organisation.
 
 Le client HTTPX envoie un Bearer et une instruction de classification avec la seule question. Éviter les secrets et les données inutiles dans ce champ. L’API ne confirme pas la prise en charge du function calling pour un modèle précis. Le serveur accepte uniquement quatre intentions et ignore tout texte libre renvoyé. Les références et magasins saisis sont confrontés aux identifiants connus puis aux droits. Les réponses affichent les résultats produits localement. Un échec réseau, un délai HTTP de huit secondes ou une réponse invalide active les règles locales. Le SDK spécifique Oreus n’était pas fourni. La compatibilité de ce client HTTP avec les attentes du jury reste à confirmer.
 
@@ -90,3 +90,11 @@ Les fichiers de présentation à la racine restent à leurs chemins déclarés p
 ### Stocks et notifications
 
 Le composant Stocks.tsx conserve les filtres et la pagination de l’inventaire. Le dossier frontend/src/stock contient la recherche guidée qui appelle la comparaison métier et la disponibilité par référence. Inbox.tsx réutilise les fiches de transfert et les récapitulatifs fournisseurs. Le module backend/app/inbox.py applique les mêmes restrictions de magasin que les historiques. La migration 005 ajoute un curseur de lecture individuel. Voir [le parcours intermagasins](TRANSFERTS.md).
+
+## Comptes et parcours transactionnels
+
+La migration 006 ajoute les profils des magasins et les statuts des comptes. FastAPI vérifie à chaque requête le cookie de session, son expiration et les droits. Les comptes temporaires doivent remplacer leur mot de passe avant de consulter les données. Les mutations administratives demandent une nouvelle authentification. Le compte central supervise le réseau sans prendre l’identité d’un magasin.
+
+Les routes /api/drafts regroupent les lignes par partenaire. Le serveur recalcule les conditions à l’envoi. Une demande exceptionnelle peut dépasser le surplus recommandé sans entamer les quantités réservées. Seul le donneur peut autoriser ce dépassement et doit le justifier.
+
+Les actions de /api/transfers/{id}/actions sont transactionnelles. L’acceptation réserve les pièces, la préparation conserve la réservation, l’expédition débite le donneur et la réception crédite le destinataire après contrôle des quantités. Une décision concurrente est bloquée si la demande a changé. Les messages et les alternatives sont conservés dans le fil du transfert.
