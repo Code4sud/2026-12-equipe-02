@@ -20,7 +20,7 @@ def prediction(history, available, rate=None):
     n = len(history)
     if not n:
         return dict(trend=None, forecasts=[], error=None)
-    mean = sum(history[-6:]) / min(n, 6)
+    mean = float(rate * 30) if rate is not None else sum(history[-6:]) / min(n, 6)
     errors = [abs(history[i] - sum(history[i - 6 : i]) / 6) for i in range(6, n)]
     error = sum(errors) / len(errors) if errors else None
     forecasts = []

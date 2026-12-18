@@ -32,6 +32,18 @@ def test_api(monkeypatch):
             assert c.get("/api/inventory").status_code == 401
             assert post("login", login="admin", password="Test-auth-12345").is_success
             assert len(c.get("/api/inventory").json()["rows"]) == 18
+            monkeypatch.setenv("OREUS_API_KEY", "test-local")
+            monkeypatch.setenv("OREUS_BASE_URL", "https://invalid.local")
+            monkeypatch.setenv("OREUS_MODEL", "test-model")
+            monkeypatch.setattr(main, "rewrite", lambda *args: {"text": "Réponse testée", "tokens": 0})
+            question = "Stock disponible de M100 à MAG_01 ?"
+            grounded = post("assistant", question=question).json()
+            assert grounded["rewrite_proof"] and "stocks_magasins.csv" in grounded["sources"]
+            payload = dict(question=question, context=grounded["context"], facts=grounded["lines"][:14],
+                           proof=grounded["rewrite_proof"])
+            assert post("assistant/write", **{**payload, "facts": ["777 pièces inventées"]}).status_code == 403
+            assert post("assistant/write", **payload).is_success
+            monkeypatch.delenv("OREUS_API_KEY", raising=False)
             q = dict(store="MAG_01", part="M100", qty=4)
             proposal = post("search", **q).json()
             assert post("approve", **q, revision="invalid").status_code == 409

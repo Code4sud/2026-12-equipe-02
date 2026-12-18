@@ -49,6 +49,8 @@ export type Reply = {
   query: Query;
   context: Context;
   lines: string[];
+  sources?: string[];
+  rewrite_proof?: string;
   chart: {
     title: string;
     unit: "eur" | "nombre" | "jours";
@@ -370,6 +372,12 @@ function Answer({
             </small>
           </details>
         )}
+        {!!r.sources?.length && (
+          <details className="chat-details">
+            <summary>Données sources</summary>
+            <ul>{r.sources.map((file) => <li key={file}>{file}</li>)}</ul>
+          </details>
+        )}
         {r.solution && !r.action && (
           <details className="chat-details chat-actions">
             <summary>Agir depuis la conversation : panier, transfert, commande</summary>
@@ -522,8 +530,8 @@ export function Chat({
       const written = await api<{ text: string | null; status: string; tokens: number | null }>(
         "assistant/write",
         draft
-          ? { question: q, context, facts: draft.facts.slice(0, 14), kind: "message" }
-          : { question: q, context, facts: reply.lines.slice(0, 14) },
+          ? { question: q, context, facts: draft.facts.slice(0, 14), kind: "message", proof: reply.rewrite_proof }
+          : { question: q, context, facts: reply.lines.slice(0, 14), proof: reply.rewrite_proof },
       );
       if (draft) {
         patch(id, (e) =>

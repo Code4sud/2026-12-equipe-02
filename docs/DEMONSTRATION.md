@@ -20,7 +20,7 @@ Sur un lot synthétique neuf, demander 13 A500 depuis MAG_01 à MAG_02. Montrer 
 
 ## Questions techniques à anticiper
 
-- **Pourquoi le résultat est-il reproductible ?** Les paramètres, les lignes de référence et les formules décident du classement. Le modèle sélectionne une intention. Une réponse hors liste n’atteint jamais l’interface.
+- **Pourquoi le résultat est-il reproductible ?** Les paramètres, les lignes de référence et les formules décident du classement. Oreus peut interpréter une question ou reformuler les faits calculés. Les contrôles conservent la réponse déterministe lorsque les chiffres, les identifiants ou leurs associations sont invalides.
 - **Comment éviter de déplacer une rupture ?** Vérifier l’excédent entier après sécurité. En cas de manque d’historique, refuser la cession. Le délai le plus court reste une hypothèse optimiste à confirmer avec le fournisseur.
 - **Deux validations simultanées** — Le serveur verrouille la demande et recontrôle son état. Une seule réservation est appliquée.
 - **Comment passer à vingt sites ?** Mesurer la mémoire et le temps de réponse. Préagréger les sorties par période en SQL, paginer côté serveur et mettre en cache les analyses par empreinte de lot et périmètre utilisateur.

@@ -8,7 +8,7 @@ Les cinq formules et l’ordre de préférence suivent le [sujet 2](https://belu
 2. Compter uniquement les SORTIE. Ignorer les mouvements postérieurs à l’extraction. Le recul observé va du plus ancien mouvement connu de cette pièce sur ce site à la date d’extraction incluse.
 3. Diviser les sorties récentes par le nombre de jours observés, plafonné à 180. En dessous de 30 jours observés, le débit est inconnu.
 4. Retenir le plus court délai parmi les offres en stock ou en stock faible. La sécurité est le débit journalier multiplié par ce délai et par 1,5. Si un facteur manque, refuser la cession.
-5. Arrondir par défaut le maximum entre zéro et disponible moins sécurité. La couverture vaut disponible divisé par débit. Pour un débit nul ou inconnu, afficher un tiret conformément à la division non définie.
+5. Arrondir par défaut le maximum entre zéro et disponible moins sécurité. La couverture vaut disponible / max(0,01, débit) lorsque le débit est connu, même nul. Un historique insuffisant laisse la couverture inconnue.
 
 Exemple pédagogique avec 12 pièces dont 2 réservées, 0,5 sortie par jour et 3 jours de délai. Il reste 10 pièces, la sécurité vaut 2,25, le site peut céder 7 unités entières et sa couverture initiale est de 20 jours.
 
@@ -34,10 +34,10 @@ Les points sont arrondis au millième et additionnés. À égalité, privilégie
 - Élevée sous le seuil ou la sécurité, ou si la dernière période complète dépasse de 50 % la moyenne des trois précédentes.
 - Modérée pour données insuffisantes, couverture supérieure à 180 jours ou immobilisation.
 
-La gravité affichée est la plus haute. Les diagnostics secondaires sont conservés. Une période vaut 30 jours. Sur stock disponible positif, retenir la tranche maximale atteinte à 180, 360 ou 720 jours depuis la dernière sortie ou, en l’absence de sortie, depuis le début de l’historique constaté. Sans mouvement, aucune ancienneté n’est prouvée. Une couverture supérieure à 540 jours déclenche aussi l’immobilisation. Le montant immobilisé vaut disponible × PMP. La valeur globale du stock utilise le physique × PMP. Les redistributions suggèrent des sites ayant consommé la même référence sur la fenêtre récente. Vérifier la quantité et le besoin avant décision.
+La gravité affichée est la plus haute. Les diagnostics secondaires sont conservés. Une période vaut 30 jours. Sur stock disponible positif, retenir la tranche maximale atteinte à 180, 360 ou 720 jours depuis une dernière sortie observée. Sans sortie connue, le caractère dormant n’est pas démontré. Une couverture supérieure à 540 jours déclenche aussi l’immobilisation. Le montant immobilisé vaut disponible × PMP. La valeur globale du stock utilise le physique × PMP. Les redistributions suggèrent des sites ayant consommé la même référence sur la fenêtre récente, avec un besoin net à 30 jours et un achat comparable plus cher que le port. Vérifier la quantité et le besoin avant décision.
 
 ## Prévisions
 
-Les 24 dernières périodes complètes au plus servent à visualiser l’historique. La moyenne des six dernières disponibles est multipliée par 1, 3 et 6. Le risque apparaît quand cette estimation dépasse le disponible. La tendance mesure l’écart du dernier mois à la moyenne. L’erreur absolue moyenne est calculée en prédisant chaque période à partir des six précédentes, sans anticiper les valeurs futures.
+Les 24 dernières périodes complètes au plus servent à visualiser l’historique. La projection utilise le débit des sorties observées sur au plus 180 jours, y compris les jours du début de série qui ne constituent pas une période complète. Elle vaut débit × 30 × horizon (1, 3 ou 6 mois). Le risque apparaît quand cette estimation dépasse le disponible. La tendance mesure l’écart du dernier mois à la moyenne projetée. L’erreur absolue moyenne est calculée en prédisant chaque période complète à partir des six précédentes, sans anticiper les valeurs futures.
 
 Pour un horizon h, l’indice est élevé à partir de 12 + h périodes si l’erreur est inférieure à 25 % de la moyenne positive, moyen à partir de 6 + h si elle reste sous cette moyenne et faible sinon. Sans période complète aucune prévision n’est affichée. Cet indice heuristique ne constitue pas un intervalle statistique. Les ruptures passées peuvent masquer la demande réelle et la méthode ignore la saisonnalité.

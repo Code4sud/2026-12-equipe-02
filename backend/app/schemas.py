@@ -55,6 +55,7 @@ class Rewrite(BaseModel):
     context: Turn
     facts: list[str] = Field(min_length=1, max_length=16)
     kind: Literal["answer", "message"] = "answer"
+    proof: str = Field(default="", max_length=64)
 
 
 class Purchase(BaseModel):

@@ -6,5 +6,5 @@
   "stack": ["React", "TypeScript", "Vite", "Tailwind CSS", "FastAPI", "SQLAlchemy", "PostgreSQL 17", "Docker", "Oreus"],
   "demo": "",
   "video": "video.mp4",
-  "captures": ["captures/accueil.png", "captures/resultat.png"]
+  "captures": ["captures/accueil.png", "captures/resultat.png", "captures/assistant.png"]
 }

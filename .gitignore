@@ -34,3 +34,7 @@ build/
 venv/
 Thumbs.db
 /stock-local
+
+# Fiches privées du jury calculées sur le lot officiel.
+/DEMONSTRATION.md
+/QUESTIONS_JURY.md

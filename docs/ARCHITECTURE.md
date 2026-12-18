@@ -8,8 +8,8 @@ flowchart LR
   API -->|SQLAlchemy Core| DB[(PostgreSQL 17)]
   CSV[CSV locaux en lecture seule] --> I[Validation et import]
   I --> DB
-  API -->|question seule via HTTPS| O[Oreus facultatif]
-  O -->|intention contrôlée| M
+  API -->|question, contexte et faits calculés via HTTPS| O[Oreus facultatif]
+  O -->|interprétation et reformulation contrôlées| API
 ```
 
 Le navigateur reçoit un inventaire enrichi des diagnostics sur son périmètre. Chaque recherche relit un instantané transactionnel REPEATABLE READ. Une validation reprend les paramètres, verrouille les stocks en lecture partagée et recalcule la proposition. Si son empreinte a changé, la route renvoie 409. Le journal enregistre la décision et ses arguments. La route /approve consigne une recommandation. Les actions de transfert, elles, mettent à jour les réservations et les stocks.
@@ -42,7 +42,8 @@ Toutes les routes ci-dessous sont sous /api. Corps JSON, cookie de session trans
 | POST /logout | Invalide le jeton du compte connecté |
 | GET /inventory | Site autorisé, catalogue, liens, analyses et pistes d’économies |
 | POST /search | Recherche pour store, part, qty et vehicle facultatif |
-| POST /assistant | Même corps et question en français |
+| POST /assistant | Question en français, contexte de page et historique facultatifs, réponse calculée et preuve de reformulation |
+| POST /assistant/write | Reformulation des faits signés pour le compte connecté, avec contrôle des chiffres, références et unités |
 | POST /approve | Central ou admin, mêmes paramètres avec revision reçue de search |
 | GET /admin | Admin, comptes et journal dont rapports d’import |
 | POST /admin/sites et /admin/accounts | Admin réauthentifié, opération et cible explicites |
@@ -63,9 +64,9 @@ Requête synthétique de recherche à transmettre depuis une session ouverte.
 
 ## Oreus
 
-Obtenir auprès des organisateurs l’origine HTTPS, la clé de l’organisation et le modèle autorisé. Renseigner OREUS_BASE_URL sans chemin API, OREUS_API_KEY et OREUS_MODEL dans .env puis relancer Compose. Vérifier Oreus dans Administration appelle le catalogue. Une demande à l’assistant peut consommer le budget de l’organisation.
+Obtenir auprès des organisateurs l’origine HTTPS, la clé d’inférence et le modèle ou agent autorisé. Renseigner `OREUS_BASE_URL`, `OREUS_API_KEY` et `OREUS_MODEL` dans `.env` puis relancer Compose. La vérification Oreus dans Administration appelle le catalogue. Une demande à l’assistant peut consommer des crédits OR.
 
-Le client HTTPX envoie un Bearer et une instruction de classification avec la seule question. Éviter les secrets et les données inutiles dans ce champ. L’API ne confirme pas la prise en charge du function calling pour un modèle précis. Le serveur accepte uniquement quatre intentions et ignore tout texte libre renvoyé. Les références et magasins saisis sont confrontés aux identifiants connus puis aux droits. Les réponses affichent les résultats produits localement. Un échec réseau, un délai HTTP de huit secondes ou une réponse invalide active les règles locales. Le SDK spécifique Oreus n’était pas fourni. La compatibilité de ce client HTTP avec les attentes du jury reste à confirmer.
+Le client HTTPX appelle l’API d’inférence avec un jeton Bearer, l'identifiant du modèle et l'en-tête `X-Oreus-Allow-Extra-Ai-Token: false`. L’interprétation distante utilise la question et son historique lorsque l’analyse locale est insuffisante. Les références et magasins sont confrontés aux identifiants connus puis aux droits. La réponse immédiate provient des calculs métier. Pour la reformulation, le serveur signe les faits envoyés au navigateur et vérifie cette preuve lors de l’appel suivant. La reformulation est contrôlée par rapprochement des nombres, identifiants, unités et associations par phrase avec les faits. Un échec réseau, un délai de réponse dépassé ou un résultat invalide laisse la réponse calculée disponible. Les cinq questions du jury ont été testées avec l’API Oreus réelle.
 
 ## Commandes internes · migration 002
 

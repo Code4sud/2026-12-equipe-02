@@ -1,5 +1,9 @@
 import csv
+import hashlib
+import hmac
+import json
 import os
+import secrets
 from contextlib import asynccontextmanager
 
 import httpx
@@ -18,7 +22,7 @@ from .cascade import opportunities
 from .db import engine, log, snapshot
 from .importer import ingest
 from .proposals import proposal, resolve_part
-from .schemas import Approval, Chat, Login, Request, Rewrite
+from .schemas import Approval, Chat, Login, Request, Rewrite, Turn
 from .security import admin, authenticate, current, hasher, session_user
 from .tables import profiles, stores, users
 from .transfers import ensure_import_allowed
@@ -45,6 +49,7 @@ async def startup(app):
 
 app = FastAPI(lifespan=startup)
 router = APIRouter(prefix="/api")
+rewrite_secret = secrets.token_bytes(32)
 router.include_router(management.router)
 app.middleware("http")(management.monitor)
 
@@ -168,15 +173,30 @@ def assistant(q: Chat, user=Depends(current)):
         return dict(transfers=rows, orders=orders)
 
     try:
-        return answer(data, user.store, q, activity)
+        result = answer(data, user.store, q, activity)
+        if result.get("write"):
+            draft = result.get("draft")
+            facts = (draft["facts"] if draft else result["lines"])[:14]
+            result["rewrite_proof"] = sign_rewrite(user.login, q.question, Turn(**result["context"]),
+                                                   facts, "message" if draft else "answer")
+        return result
     except PermissionError:
         raise HTTPException(403, "Magasin non autorisé")
+
+
+def sign_rewrite(login, question, context, facts, kind):
+    payload = json.dumps([login, question, context.model_dump(), facts, kind],
+                         ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    return hmac.new(rewrite_secret, payload, hashlib.sha256).hexdigest()
 
 
 @router.post("/assistant/write")
 def assistant_write(body: Rewrite, user=Depends(current)):
     if any(len(f) > 600 for f in body.facts):
         raise HTTPException(422, "Faits trop longs")
+    expected = sign_rewrite(user.login, body.question, body.context, body.facts, body.kind)
+    if not hmac.compare_digest(body.proof.encode(), expected.encode()):
+        raise HTTPException(403, "La réponse calculée a changé. Relancez la question.")
     return rewrite(body.question, body.context, body.facts, body.kind)
 
 
