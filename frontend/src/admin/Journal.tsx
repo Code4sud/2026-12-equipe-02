@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { api } from "../api";
-import { download, type EventRow } from "./journal";
+import { download, type EventRow } from "./journalUtils";
 export function stamp(s?: string) {
   return s ? new Date(s).toLocaleString("fr-FR") : "—";
 }

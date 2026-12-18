@@ -50,22 +50,20 @@ header {
   font-size: 13px;
 }
 .wordmark {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 750;
-  color: var(--fg);
-  font-size: 18px;
+  display: inline-block;
+  flex-shrink: 0;
+  font-family: "Inter", "Segoe UI", sans-serif;
+  font-weight: 800;
+  color: #0f172a;
+  font-size: clamp(20px, 2vw, 28px);
+  letter-spacing: 1px;
+  line-height: 1.1;
   white-space: nowrap;
+  text-decoration: none;
 }
+
 .wordmark span {
-  background: var(--accent);
-  color: white;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
+  color: #60a5fa;
 }
 .pill,
 select.scope {
@@ -405,12 +403,26 @@ dialog[open] {
   .desktop {
     display: none;
   }
-  .scope,
-  .pill {
-    order: 5;
-    width: 100%;
-    text-align: center;
-  }
+  header .scope,
+header .pill {
+  order: 0;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1;
+  padding: 6px 8px;
+  font-size: 12px;
+  text-align: center;
+}
+
+header {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+header .icon {
+  flex-shrink: 0;
+}
   article,
   .metric {
     padding: 13px;
@@ -833,3 +845,232 @@ dialog.review .filters select {
 .proof p{color:inherit;margin:4px 0}
 .exception input[type=checkbox]{width:auto;margin-right:6px}
 .recap td,.mailLine td{font-variant-numeric:tabular-nums}
+
+/* Menu burger uniquement sur mobile */
+
+@media (min-width: 768px) {
+  header .mobile-menu {
+    display: none;
+  }
+}
+
+/* =========================
+   Positionnement du header
+   et de la sidebar
+   ========================= */
+
+:root {
+  --header-height: 64px;
+}
+
+header {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  height: var(--header-height);
+  box-sizing: border-box;
+  z-index: 50;
+}
+
+aside {
+  position: fixed;
+  inset: var(--header-height) auto 0 0;
+}
+
+.veil {
+  top: var(--header-height);
+}
+
+/* =========================
+   Responsive mobile
+   ========================= */
+
+@media (max-width: 767px) {
+  :root {
+    --header-height: 64px;
+  }
+
+  header {
+    align-content: center;
+  }
+
+  main {
+    margin-left: 0;
+  }
+}
+
+/* =========================
+   Navigation et sous-menus
+   ========================= */
+
+aside .nav-group {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+aside .nav-group summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+aside .nav-group summary::-webkit-details-marker {
+  display: none;
+}
+
+aside .nav-group summary::marker {
+  content: "";
+}
+
+aside .nav-group summary:hover {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+/* Menu actif */
+
+aside nav a.active,
+aside .nav-group summary.active {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+/* Flèche des menus déroulants */
+
+aside .nav-chevron {
+  flex-shrink: 0;
+  margin-left: auto;
+  opacity: 0;
+  transition: transform 0.2s, opacity 0.2s;
+}
+
+aside .nav-group[open] .nav-chevron {
+  transform: rotate(180deg);
+}
+
+/* Sous-menus */
+
+aside .nav-group > a {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 12px);
+  height: auto;
+  min-height: 40px;
+  margin-left: 12px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+aside .nav-group > a span {
+  white-space: normal;
+}
+
+/* Sidebar déployée */
+
+aside.expanded .nav-chevron,
+aside:focus-within .nav-chevron {
+  opacity: 1;
+}
+
+aside.expanded .nav-group[open] > a,
+aside:focus-within .nav-group[open] > a {
+  display: flex;
+}
+
+@media (hover: hover) and (min-width: 768px) {
+  aside:hover .nav-chevron {
+    opacity: 1;
+  }
+
+  aside:hover .nav-group[open] > a {
+    display: flex;
+  }
+}
+
+/* Compteurs des catégories */
+
+aside .nav-group[open] .group-count {
+  display: none;
+}
+
+aside:not(:hover):not(:focus-within):not(.expanded)
+  .nav-group[open] .group-count {
+  display: block;
+}
+
+/* Navigation mobile */
+
+@media (max-width: 767px) {
+  aside.expanded {
+    max-width: 100%;
+  }
+}
+
+/* Accessibilité */
+
+@media (prefers-reduced-motion: reduce) {
+  aside .nav-chevron {
+    transition: none;
+  }
+}
+aside .nav-group summary::after {
+  display: none;
+}
+
+aside .nav-group > a.active {
+  background: transparent;
+  color: #2563eb;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+/* Profil et déconnexion : aucun chevauchement */
+aside {
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+aside nav {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+aside nav > * {
+  flex-shrink: 0;
+}
+
+aside .profile {
+  position: static;
+  flex-shrink: 0;
+}
+
+aside .profile button {
+  position: static;
+  inset: auto;
+}
+
+@media (max-height: 650px), (max-width: 767px) {
+  aside .profile > div {
+    display: none;
+  }
+
+  aside .profile button {
+    margin-top: 0;
+  }
+}

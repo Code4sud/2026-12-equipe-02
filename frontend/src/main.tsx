@@ -29,6 +29,10 @@ import {
   Truck,
   Factory,
   LogOut,
+  ChevronDown,
+  ArrowLeftRight,
+  ShoppingBasket,
+  FileText,
 } from "lucide-react";
 import { Dashboard } from "./Dashboard";
 import { Listing } from "./Views";
@@ -38,6 +42,7 @@ import { api, Inventory, euro } from "./api";
 import { Vehicles, Orders } from "./purchasing/Purchasing";
 import "./style.css";
 import "./theme.css";
+import "./login.css";
 import { Desk, Movements } from "./transfers/TransferDesk";
 import { notifications as buildNotifications } from "./notifications";
 import { useActivity } from "./flow";
@@ -47,13 +52,13 @@ import { Admin } from "./admin/Admin";
 import { FirstLogin } from "./admin/Password";
 const pages = [
   ["", "Accueil", LayoutDashboard],
-  ["inventaire", "Stocks", Warehouse],
+  ["inventaire", "Inventaire", ClipboardList],
   ["vehicules", "Par véhicule", CarFront],
   ["recherche", "Demander une pièce", PackageSearch],
-  ["panier", "Panier", ShoppingCart],
+  ["panier", "Panier", ShoppingBasket],
   ["reception", "Boîte de réception", Mail],
-  ["commandes", "Commandes fournisseurs", ClipboardList],
-  ["mouvements", "Mouvements", ClipboardList],
+  ["commandes", "Commandes fournisseurs", FileText],
+  ["mouvements", "Mouvements", ArrowLeftRight],
   ["transferts", "Transferts intermagasins", Truck],
   ["fournisseurs", "Fournisseurs", Factory],
   ["validations", "Validations", ClipboardCheck],
@@ -63,9 +68,51 @@ const pages = [
   ["assistant", "Assistant IA", Bot],
   ["admin", "Administration", Settings],
 ] as const;
+const navigation = [
+  {
+    label: "Stocks",
+    icon: Warehouse,
+    keys: ["inventaire", "vehicules", "mouvements"],
+  },
+  {
+    label: "Demander une pièce",
+    icon: PackageSearch,
+    keys: ["recherche"],
+  },
+  {
+    label: "Approvisionnement",
+    icon: ShoppingCart,
+    keys: ["panier", "commandes", "fournisseurs", "validations"],
+  },
+  {
+    label: "Transferts intermagasins",
+    icon: Truck,
+    keys: ["transferts"],
+  },
+  {
+    label: "Pilotage",
+    icon: ChartSpline,
+    keys: ["alertes", "previsions", "dormants"],
+  },
+  {
+    label: "Boîte de réception",
+    icon: Mail,
+    keys: ["reception"],
+  },
+  {
+    label: "Assistant IA",
+    icon: Bot,
+    keys: ["assistant"],
+  },
+  {
+    label: "Administration",
+    icon: Settings,
+    keys: ["admin"],
+  },
+];
 const logo = (
   <NavLink className="wordmark" to="/">
-    <span>S</span>STOCK-IA
+    STOCK<span>-IA</span>
   </NavLink>
 );
 const sessions =
@@ -162,11 +209,22 @@ function App() {
     return <FirstLogin />;
   if (!data || !all)
     return (
-      <div className="min-h-screen login grid place-items-center">
-        <article className="max-w-sm w-full">
-          {logo}
-          <h1>Se connecter</h1>
-          <p>Retrouvez les stocks et les demandes de votre magasin.</p>
+      <div className="login-page">
+  <div className="login-hero">
+    <div className="login-brand">
+      <h1>STOCK<span>-IA</span></h1>
+      <div className="login-brand-line" />
+      <p>
+        Pilotez vos stocks.
+        <br />
+        Anticipez vos besoins.
+      </p>
+    </div>
+  </div>
+
+  <article className="login-panel">
+          <h1>Accéder à mon espace</h1>
+          {/* <p>Retrouvez les stocks et les demandes de votre magasin.</p> */}
           <form
             className="grid gap-4"
             onSubmit={async (e) => {
@@ -200,7 +258,7 @@ function App() {
               autoComplete="current-password"
               placeholder="Mot de passe"
             />
-            <button>Se connecter</button>
+            <button>Connexion</button>
             {error}
           </form>
         </article>
@@ -231,114 +289,15 @@ function App() {
           onClick={() => toggle(false)}
         />
       )}
-      <aside className={menu ? "expanded" : ""}>
-        <nav>
-          {allowed.map(([key, label, Icon]) =>
-            key === "admin" ? (
-              <details key={key} open={page === "admin"}>
-                <summary title="Administration">
-                  <Icon size={20} />
-                  <span>Administration</span>
-                </summary>
-                {[
-                  "Vue d’ensemble",
-                  "Gestion des magasins",
-                  "Gestion des comptes",
-                  "Journal d’activité",
-                ].map((item, i) => (
-                  <NavLink
-                    key={item}
-                    to={
-                      "/admin?tab=" +
-                      ["overview", "sites", "accounts", "journal"][i]
-                    }
-                    onClick={(e) => {
-                      toggle(false);
-                      e.currentTarget.blur();
-                    }}
-                    className={() =>
-                      page === "admin" &&
-                      (new URLSearchParams(location.search).get("tab") ||
-                        "overview") ===
-                        ["overview", "sites", "accounts", "journal"][i]
-                        ? "active"
-                        : ""
-                    }
-                  >
-                    <span>{item}</span>
-                  </NavLink>
-                ))}
-              </details>
-            ) : (
-              <NavLink
-                key={key}
-                title={
-                  counters[key]
-                    ? label +
-                      " · " +
-                      counters[key] +
-                      " " +
-                      (
-                        {
-                          reception: "message(s) non lu(s)",
-                          commandes: "commande(s) à valider",
-                          transferts: "demande(s) reçue(s)",
-                        } as Record<string, string>
-                      )[key]
-                    : label
-                }
-                aria-label={label}
-                onClick={(e) => {
-                  toggle(false);
-                  e.currentTarget.blur();
-                }}
-                to={"/" + key}
-              >
-                <Icon size={20} />
-                <span>{label}</span>
-                {!!counters[key] && <b className="navcount">{counters[key]}</b>}
-              </NavLink>
-            ),
-          )}
-        </nav>
-        <div className="profile">
-          <div>
-            <b className="avatar">
-              {data.user.login.slice(0, 2).toUpperCase()}
-            </b>
-            <span>
-              <b>{data.user.login}</b>
-              <small>
-                {data.user.store
-                  ? "Responsable magasin"
-                  : data.user.role === "admin"
-                    ? "Administrateur"
-                    : "Gestionnaire central"}{" "}
-                · {data.user.store || "Réseau"}
-              </small>
-            </span>
-          </div>
+      <header>
           <button
-            aria-label="Déconnexion"
-            title="Se déconnecter"
-            className="secondary"
-            onClick={logout}
-          >
-            <LogOut size={18} />
-            <span>Se déconnecter</span>
-          </button>
-        </div>
-      </aside>
-      <main>
-        <header>
-          <button
-            className="icon"
-            aria-label="Menu"
-            aria-expanded={menu}
-            onClick={() => toggle(!menu)}
-          >
-            {menu ? <X /> : <Menu />}
-          </button>
+  className="icon mobile-menu"
+  aria-label="Menu"
+  aria-expanded={menu}
+  onClick={() => toggle(!menu)}
+>
+  {menu ? <X /> : <Menu />}
+</button>
           {logo}
           {page === "reception" && (
             <>
@@ -414,6 +373,152 @@ function App() {
             </article>
           )}
         </header>
+      <aside className={menu ? "expanded" : ""}>
+  <nav>
+  {navigation.map(({ label, icon: Icon, keys }) => {
+    const children = allowed.filter(([key]) => keys.includes(key));
+
+    if (!children.length) return null;
+
+    const isActive = keys.includes(page);
+
+    const total = children.reduce(
+      (sum, [key]) => sum + (counters[key] || 0),
+      0,
+    );
+
+    if (keys.includes("admin")) {
+      return (
+        <details className="nav-group" key={label}>
+          <summary
+            className={isActive ? "active" : ""}
+            title={label}
+          >
+            <Icon size={20} />
+            <span>{label}</span>
+            <ChevronDown className="nav-chevron" size={16} />
+          </summary>
+
+          {[
+            ["Vue d’ensemble", "overview"],
+            ["Gestion des magasins", "sites"],
+            ["Gestion des comptes", "accounts"],
+            ["Journal d’activité", "journal"],
+          ].map(([item, tab]) => (
+            <NavLink
+              key={tab}
+              to={"/admin?tab=" + tab}
+              onClick={(e) => {
+                toggle(false);
+                e.currentTarget.blur();
+              }}
+              className={() =>
+                page === "admin" &&
+                (new URLSearchParams(location.search).get("tab") ||
+                  "overview") === tab
+                  ? "active"
+                  : ""
+              }
+            >
+              <span>{item}</span>
+            </NavLink>
+          ))}
+        </details>
+      );
+    }
+
+    if (keys.length === 1) {
+      const [key, name] = children[0];
+
+      return (
+        <NavLink
+          key={key}
+          title={name}
+          aria-label={name}
+          to={"/" + key}
+          onClick={(e) => {
+            toggle(false);
+            e.currentTarget.blur();
+          }}
+        >
+          <Icon size={20} />
+          <span>{name}</span>
+          {!!counters[key] && (
+            <b className="navcount">{counters[key]}</b>
+          )}
+        </NavLink>
+      );
+    }
+
+    return (
+      <details className="nav-group" key={label}>
+        <summary
+          className={isActive ? "active" : ""}
+          title={label}
+        >
+          <Icon size={20} />
+          <span>{label}</span>
+
+          {!!total && (
+            <b className="navcount group-count">{total}</b>
+          )}
+
+          <ChevronDown className="nav-chevron" size={16} />
+        </summary>
+
+        {children.map(([key, name, ChildIcon]) => (
+          <NavLink
+            key={key}
+            title={name}
+            aria-label={name}
+            to={"/" + key}
+            onClick={(e) => {
+              toggle(false);
+              e.currentTarget.blur();
+            }}
+          >
+            <ChildIcon size={18} />
+            <span>{name}</span>
+
+            {!!counters[key] && (
+              <b className="navcount">{counters[key]}</b>
+            )}
+          </NavLink>
+        ))}
+      </details>
+    );
+  })}
+</nav>
+        <div className="profile">
+          <div>
+            <b className="avatar">
+              {data.user.login.slice(0, 2).toUpperCase()}
+            </b>
+            <span>
+              <b>{data.user.login}</b>
+              <small>
+                {data.user.store
+                  ? "Responsable magasin"
+                  : data.user.role === "admin"
+                    ? "Administrateur"
+                    : "Gestionnaire central"}{" "}
+                · {data.user.store || "Réseau"}
+              </small>
+            </span>
+          </div>
+          <button
+            aria-label="Déconnexion"
+            title="Se déconnecter"
+            className="secondary"
+            onClick={logout}
+          >
+            <LogOut size={18} />
+            <span>Se déconnecter</span>
+          </button>
+        </div>
+      </aside>
+      <main>
+        
         <section
           key={
             page +

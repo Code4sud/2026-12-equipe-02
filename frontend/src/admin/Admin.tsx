@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { Password } from "./Password";
 import { Journal, stamp } from "./Journal";
-import type { EventRow } from "./journal";
+import type { EventRow } from "./journalUtils";
 import "./admin.css";
 type Profile = {
   name: string;
