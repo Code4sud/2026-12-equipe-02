@@ -41,7 +41,7 @@ class Turn(BaseModel):
 
 
 class Chat(BaseModel):
-    question: str = Field(min_length=2, max_length=500)
+    question: str = Field(min_length=1, max_length=500)
     store: str = Field(default="", max_length=100)
     part: str = Field(default="", max_length=240)
     qty: int | None = Field(default=None, ge=1, le=100000)

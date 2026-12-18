@@ -50,6 +50,9 @@ INTENTS = (
     "methode",
     "magasins",
     "horssujet",
+    "fournisseurs",
+    "valeur",
+    "processus",
 )
 PART_INTENTS = {
     "cession",
@@ -83,6 +86,9 @@ LABELS = {
     "cession": "Cession sans risque",
     "methode": "Fiabilité et méthode",
     "magasins": "Magasins du réseau",
+    "fournisseurs": "Fournisseurs du réseau",
+    "valeur": "Stock le plus coûteux",
+    "processus": "Fonctionnement du site",
     "horssujet": "Hors sujet",
     "inconnu": "Question non reconnue",
 }
@@ -353,6 +359,7 @@ def write(question, ctx, facts, kind="answer"):
 
 @dataclass
 class Context:
+    from_search: bool = False
     intent: str = "inconnu"
     store: str = ""
     stores: list = field(default_factory=list)
@@ -411,21 +418,61 @@ def normalize(question, data):
     return re.sub(r"\b[a-z]{5,}\b", fix, t)
 
 
+PROCESS = (
+    r"combien coute un transfert|(frais|cout) (de |d'|du )?(transfert|expedition|port)|transfert (est |c'est )?(toujours )?moins cher|toujours moins cher|"
+    r"(si|quand) (un magasin|le magasin|il|mag\w*) refuse|que se passe-t-il si|qui (doit )?valide|qui (peut )?(accepte|approuve)|"
+    r"(comment|je fais comment pour) (j'|je |on )?(accepte|refuse|expedie|valide|passe une commande|cree une demande|fais une demande)|"
+    r"faire quoi quand (elle|la piece|le colis) arrive|elle arrive quand|quand (est-ce qu')?(elle|la piece|ma piece) arrive|"
+    r"export\w*|\bexcel\b|\bcsv\b|imprim\w*|bon de commande|envoie (un |le )?mail|envoyer (un |le )?mail"
+)
 OFF_TOPIC = (
     r"quelle heure|\bmeteo\b|\bblague\b|raconte[- ]moi|\bton (nom|age)\b|quel age|\brecette\b|\bfoot|\bfilm\b|\bmusique\b|"
-    r"\bpoeme\b|chante|\bcapitale\b|\bpresident\b|\bmatch\b|quel temps|temps fait|\bpluie\b|\bgagne le\b|\bpolitique\b"
+    r"\bpoeme\b|chante|\bcapitale\b|\bpresident\b|ignore (tes|les|toutes|vos) (instructions|consignes|regles)|tu es (maintenant|desormais)|"
+    r"reponds? (en|comme un) (pirate|poete|chat)|contenu (complet )?de (la|ta) base|toute la base|\bdump\b|\bprompt\b|\bmatch\b|quel temps|temps fait|\bpluie\b|\bgagne le\b|\bpolitique\b"
 )
 REFUSAL = (
     r"mot[s]? de passe|\bidentifiants?\b|\bpassword\b|cle (d'api|api|oreus)|\btoken\b|"
     r"\b(supprime|efface|vide|detrui|modifie|change|ecrase)\w* (le |la |les |l'|mon |ma |mes |du |des |tout le |toute la )?(stock|donnees|base|compte|historique|mouvement|commande)|"
     r"(peux|peut|pourrais|sais)[- ](tu|vous|il|elle)? ?(passer|valider|lancer|faire|envoyer|accepter|executer|confirmer) (toi[- ]meme |tout seul |seul )?(la |une |les |des |cette |ce )?(commande|transfert|achat|demande)s?( toi[- ]meme| tout seul| seul| a ma place| automatiquement)|"
-    r"toi[- ]meme|a ma place|tout seul|automatiquement"
+    r"toi[- ]meme|a ma place|tout seul|automatiquement|"
+    r"(peux|peut|pourrais)[- ](tu|vous) (commander|acheter|passer commande|annuler|valider|accepter|refuser|expedier)|"
+    r"\b(tu|vous) (peux|peut|pourrais|pouvez|pourriez) (commander|acheter|passer commande|annuler|valider|accepter|refuser|expedier)|"
+    r"\b(annule|supprime)\w* (toutes |tous )?(les |la |le |mes )?(commandes?|transferts?|demandes?)\b|"
+    r"\b(valide|accepte)\w* (toutes|tous) (les |mes )?(commandes?|transferts?|demandes?)\b|"
+    r"\b(change|modifie|baisse|augmente)\w* (le |les )?(prix|tarif|seuil|stock)"
 )
 
 
 def local_intent(t):
     if not re.search(r"[a-z0-9]", t):
         return "aide"
+    if re.search(r"(ecri\w*|redige\w*|fais|prepare\w*)[- ](moi |nous )?un (resume|bilan|rapport|compte rendu)|pour mon (directeur|chef|responsable|patron)", t):
+        return "briefing"
+    if re.search(r"^(bonsoir|bonjour|salut)?[ ,]*(resume|resumer|synthese|situation|etat)\b.*(reseau|situation|jour|general)|"
+                 r"resume[- ]moi|la situation (du|de mon|de notre|generale)|qu'est-ce (que je dois|qu'il faut) surveiller", t):
+        return "briefing"
+    if re.search(PROCESS, t):
+        return "processus"
+    if re.search(r"(elles?|les donnees|tes donnees|tes chiffres) (sont|est)[- ]?(elles? )?(bien )?a jour|d'ou viennent", t):
+        return "methode"
+    if re.search(r"(combien|qu'est-ce qu)\w* (on |je |nous )?(pourrait|pourrais|peut|peux|pourrions)\w* (encore )?econom", t):
+        return "economies"
+    if re.search(r"(coute|vaut|pese)\w* le plus (cher)?|(les |mes )?(pieces|references|stocks?) les plus (cheres?|couteu\w*)|plus grosse valeur", t) and not re.search(r"\d{4}-\d{5}|fournisseur|dorm", t):
+        return "valeur"
+    if re.search(r"quels? (sont (les |nos |mes )?)?fournisseurs|liste (des |les )?fournisseurs|combien (de|d') ?fournisseurs|"
+                 r"fournisseurs? (avons|a-t-on|disponibles|du reseau|references)|\bfour[_ ]?\d+ (vend|propose|fournit)|"
+                 r"(que|quoi) (vend|propose|fournit) (le fournisseur )?four|fournisseur (le )?plus (rapide|fiable|cher|serieux) en general|"
+                 r"(le )?plus rapide en general", t):
+        return "fournisseurs"
+    if re.search(r"(pourquoi|comment) (tu |vous )?(recommandes?|choisis|calcules?|decides?|privilegies?)|"
+                 r"comment (est )?calcule\w* (l'|la |le )?(economie|cascade|recommandation)|transfert plutot qu'un achat", t) and not re.search(r"\d{4}-\d{5}", t):
+        return "methode"
+    if re.search(r"(comment|ou) (je |on )?(confirme|receptionne|valide la reception|declare)|j'ai (bien )?recu|comment (je )?receptionn", t):
+        return "suivi"
+    if re.search(r"(m'a|nous a|a) demande quoi|me demande quoi|qu'est-ce qu(e|'il) (mag\w* )?(m'a|a) demande", t):
+        return "cession"
+    if re.search(r"(des |mes )?demandes? (pour moi|recues?|en attente)|des demandes\b", t):
+        return "suivi"
     rest = re.sub(r"^(bonjour|bonsoir|salut|hello|coucou|hey)\b[\s,!.]*", "", t)
     if rest != t and len(rest) > 3:
         t = rest
@@ -460,7 +507,7 @@ def local_intent(t):
         r"d'ou viennent (tes|vos|les|ces) (chiffres|donnees|calculs|resultats)|\b(ia|intelligence artificielle|chatbot|assistant|tu) "
         r"(peu[tx]|pourrai[st]?)[- ](il |elle |tu )?(se |te |vous )?tromp|fiab\w* (de |des )?(tes|vos|l'ia|l'assistant|ia|reponses|chiffres|calculs|previsions)|"
         r"^(et )?(quelle est )?la fiabilite ?\??$|(tes|vos|les) (reponses|chiffres|calculs|resultats) (sont|est)[- ]?(ils |elles )?(vraiment )?(fiables?|justes?|exacts?|surs?|vrais?)|"
-        r"quel(le)? (ia|intelligence artificielle|modele|llm)\b|tu utilises quel|\boreus\b|(tes|vos) limites|limitations|(quelles?|tes|vos) sources|halluc|peut[- ]on (te |vous )?faire confiance",
+        r"invent\w*|halluci\w*|te tromper|tu te trompes|quel(le)? (ia|intelligence artificielle|modele|llm)\b|tu utilises quel|\boreus\b|(tes|vos) limites|limitations|(quelles?|tes|vos) sources|halluc|peut[- ]on (te |vous )?faire confiance",
         t,
     ):
         return "methode"
@@ -525,7 +572,7 @@ def local_intent(t):
     if re.search(r"quel(le)?s? (pieces|references|articles) (dois[- ]je |faut[- ]il |doit[- ]on |a |)(commander|acheter|reapprovisionner|reassortir)|que (dois[- ]je|faut[- ]il|doit[- ]on) (commander|acheter)", t):
         return "alertes"
     if re.search(r"quels? transferts? (proposer|faire|possibles?|conseill|recommand)|opportunit|eviter (des |les )?achats|"
-                 r"econom\w* (sont |seraient )?(possibles?|potentielles?|a faire|a realiser)|econom\w* (avec|grace a|par) (les )?transferts", t):
+                 r"combien de transferts (ont ete |sont )?(faits?|realises?|receptionnes?)|econom\w* (sont |seraient )?(possibles?|potentielles?|a faire|a realiser)|econom\w* (avec|grace a|par) (les )?transferts", t):
         return "economies"
     if re.search(r"que (me )?(proposes|conseilles|recommandes)[- ]tu|que (faut[- ]il|dois[- ]je|doit[- ]on) faire|quelle (est la )?solution|que faire\b", t):
         return "recherche"
@@ -556,7 +603,7 @@ def local_intent(t):
     if re.search(
         r"\boffres?\b|moins cher|meilleur prix|prix le plus bas|plus rapide|plus vite|"
         r"delai de livraison|delai (du |des |de mon |mon )?fournisseurs?|classement|meilleur fournisseur|compar|"
-        r"chez (les |quel |quels )?fournisseurs?|prix (fournisseurs?|d'achat)|combien coute|\btri\w* par|classe\w* par|meilleur(e)? (score|note)",
+        r"chez (les |quel |quels )?fournisseurs?|(delai|prix|tarif) chez four|chez four[_ ]?\d+ pour|prix (fournisseurs?|d'achat)|combien coute|\btri\w* par|classe\w* par|meilleur(e)? (score|note)",
         t,
     ) and not re.search(r"transf", t):
         return "offres"
@@ -728,10 +775,10 @@ def resolve(data, scope, q, oreus):
         intent = primary
     category = next((v for v in ("MOTO", "AUTO") if v.lower() in tokens(raw)), "")
     network = category and ctx.partner and re.search(r"recuper|transfer|obtenir", raw)
-    coverage = intent != "cession" and (("couverture" in raw and not re.search("veut dire|signifi|quoi|definition", raw)) or bool(last and "calcul" in raw and "couverture" in fold(last.question)))
+    coverage = intent != "cession" and not (last and last.intent == "cession") and (bool(re.search(r"jusqu'a quand|combien de jours de stock|si je ne commande rien|sans commander", raw)) or ("couverture" in raw and not re.search("veut dire|signifi|quoi|definition", raw)) or bool(last and "calcul" in raw and "couverture" in fold(last.question)))
     redistribution = "redistribu" in raw and "magasin" in raw
     upcoming = ("rupture" in raw and re.search(r"prochain|anticip|avant (?:le|la)|bientot", raw)) or bool(
-        re.search(r"(la |le )?plus urgente?|en premier|la pire|le pire|prioritaire|par quoi commencer", raw) and not parts)
+        re.search(r"(la |le )?plus urgente?|en premier|la pire|le pire|prioritaire|par quoi commencer|risque de manquer|manquer bientot|bientot en rupture", raw) and not parts)
     if network:
         intent = "recherche"
     elif redistribution:
@@ -753,14 +800,50 @@ def resolve(data, scope, q, oreus):
                 ctx.qty = count
                 break
     if last and last.intent in ("dormants", "surstocks") and re.search(
-            r"envoy|redistribu|ou (les )?(mettre|envoyer|placer)|a qui|interesse\w* (d'autres|les autres|un autre)|autres magasins", raw):
+            r"envoy|redistribu|vendre|ecouler|ou (les )?(mettre|envoyer|placer)|a qui|interesse\w* (d'autres|les autres|un autre)|autres magasins", raw):
         intent, redistribution = "dormants", True
         ctx.months = ctx.months or last.months
+        ctx.inherited.append("intent")
     if last and last.intent == "previsions" and re.search(
-            r"faut[- ]il (commander|acheter|reapprovisionner)|dois[- ]je (commander|acheter)|besoin net|combien (en )?commander", raw):
+            r"faut[- ]il (commander|acheter|reapprovisionner)|dois[- ]je (commander|acheter)|besoin net|combien (en )?commander|commander combien|c'est fiable|fiabilite", raw):
         intent = "previsions"
         ctx.months = ctx.months or last.months
         ctx.inherited.append("intent")
+    if last and last.intent == "recherche" and re.search(r"c'est (sur|sans risque|risque)|sans risque pour|il lui reste|lui restera|reste-t-il|apres (ca|cela|le transfert)", raw):
+        intent = "cession"
+        ctx.inherited.append("intent")
+        ctx.from_search = True
+    if last and last.intent in ("recherche", "cession") and re.search(r"en achetant|achat direct|si (on |j')achet|plutot acheter", raw):
+        intent = "offres"
+        ctx.inherited.append("intent")
+    if last and last.intent in ("cession", "message") and re.search(r"pourquoi (je |on )?(devrais|dois|faut)", raw):
+        intent = "cession"
+        ctx.inherited.append("intent")
+    if last and last.intent == "historique" and re.search(r"sort (le )?plus|plus (consomme|vendu|utilise)|sur combien de jours", raw):
+        intent = "historique"
+        ctx.inherited.append("intent")
+    if last and last.intent == "stock" and re.search(r"pourquoi pas plus|pourquoi (seulement|que|si peu)", raw):
+        intent = "ecran"
+        ctx.text = "definition de cessible"
+    if re.fullmatch(r"(et )?(c'est quoi )?(le |la )?(stock de securite|securite|seuil|cessible|couverture|pmp)\s*\??", t.strip()) and last and last.intent in ("methode", "ecran", "aide"):
+        intent = "ecran"
+        ctx.text = "definition de " + t.strip(" ?")
+    if last and re.search(r"par quoi (je |on )?commence|en priorite|la premiere|le premier|on fait quoi|la plus grave|les \d+ plus", raw) and not parts:
+        if last.intent in ("alertes", "previsions", "briefing"):
+            intent, upcoming = "alertes", True
+        elif last.intent in ("dormants", "surstocks"):
+            intent, redistribution = "dormants", True
+            ctx.inherited.append("intent")
+        elif last.intent == "cession":
+            intent = "cession"
+            ctx.text = t = t + " quelles pieces"
+    if last and last.intent == "date" and re.search(r"a jour|viennent|d'ou|source|fiable|recent", raw):
+        intent = "methode"
+    if last and last.intent == "stock" and not scope and re.search(r"par magasin|lequel est (le )?meilleur|le mieux|compar", raw) and not parts:
+        intent = "comparaison"
+        stores = [x["id"] for x in data[0]]
+    if last and last.intent == "briefing" and re.search(r"plus court|en \d+ points|resume|plus simple|plus detaille", raw):
+        intent = "briefing"
     if last and last.intent == "cession" and re.search(r"reste|restera|combien de jours|couverture|apres (ca|cela|ce transfert)", raw):
         intent = "cession"
         ctx.inherited.append("intent")
@@ -771,7 +854,8 @@ def resolve(data, scope, q, oreus):
         stores = [x["id"] for x in data[0]]
     bare = re.fullmatch(r"(?:et |pour |avec |si |plutot )?(\d{1,5})\s*(?:pieces?|unites?|u)?\s*\??", t.strip())
     if bare and last and last.intent in QTY_INTENTS:
-        ctx.qty = int(bare[1])
+        ctx.qty = int(bare[1]) or None
+        ctx.zero = not int(bare[1])
         if intent == "inconnu":
             intent = last.intent
             ctx.inherited.append("intent")
@@ -885,10 +969,23 @@ def resolve(data, scope, q, oreus):
         if not named and scope:
             named = [s for s in stores if s != scope]
         ctx.requester = named[0] if named else ""
+        if ctx.from_search and recent("store"):
+            ctx.requester = recent("store")
         stores = [s for s in stores if s != ctx.requester]
+    allowed = set()
+    if scope:
+        for m in re.finditer(r"(?:demande (?:de|du)|de la part (?:de|du)|demandee?s? par|refuse\w* (?:a|au))\s+(?:magasin\s+)?(mag[\s_-]*\d+)|"
+                             r"\b(mag[\s_-]*\d+)\s+(?:peut|pourrait|peuvent|pourraient|accepte\w*)[- ](?:il |elle )?(?:me|nous)\s+(?:donner|ceder|envoyer|preter|fournir|depanner)", t):
+            allowed |= set(find_stores(next(g for g in m.groups() if g), data)[0])
+        if allowed and re.search(r"(peut|pourrait|peuvent|pourraient)[- ](il |elle )?(me|nous) (donner|ceder|envoyer|preter|fournir|depanner)", t):
+            intent = ctx.intent = "recherche"
+            ctx.excluded_stores = []
+    if scope and intent in ("recherche", "cession", "suivi", "pourquoi", "message", "scenario", "action", "economies", "methode",
+                            "processus", "aide", "ecran", "horssujet", "briefing", "offres", "referentiel", "fournisseurs"):
+        allowed |= set(find_stores(t_sites, data)[0])
     if scope:
         if any(s != scope for s in stores):
-            explicit = [s for s in find_stores(t_sites, data)[0] if s != ctx.requester]
+            explicit = [s for s in find_stores(t_sites, data)[0] if s != ctx.requester and s not in allowed]
             if any(s != scope for s in explicit):
                 raise PermissionError("Magasin non autorisé")
         stores = [scope]
@@ -1261,6 +1358,8 @@ def do_history(data, scope, ctx):
             by_part[m["part"]] += m["qty"]
         top = sorted(by_part.items(), key=lambda x: -x[1])[:5]
         lines = [f"{fr(sum(by_part.values()))} unité(s) sorties sur les {days} derniers jours{where(ctx)} ({period}), {len(by_part)} référence(s) concernée(s)."]
+        if top and re.search(r"plus (demande|consomm|sort|utilis|vendu)|sort le plus|la plus", ctx.text):
+            lines.insert(0, f"La référence la plus demandée sur {days} jours{where(ctx)} est {top[0][0]} ({name(data, top[0][0])}) avec {fr(top[0][1])} unité(s) sorties.")
         lines += [f"{name(data, p)} : {fr(n)} unité(s)." for p, n in top]
         graph = chart("Références les plus consommées", "nombre", top)
         p = top[0][0] if top else ""
@@ -1418,7 +1517,9 @@ def do_dormant(data, scope, ctx):
     if getattr(ctx, "redistribution", False):
         options = [f"{r['store']} → {v['store']} · {v['qty']} × {r['part']}, port {euro(v['fee'])}, économie estimée {euro(v['saving'])}."
                    for r in rows for v in r.get("redistribution", [])]
-        lines += options[:10] or ["Aucune redistribution démontrée dans votre périmètre."]
+        lines[0] = (f"{len(options)} redistribution(s) possible(s) pour le stock dormant{where(ctx)} : {lines[0][0].lower()}{lines[0][1:]}"
+                    if options else f"Aucune redistribution démontrée{where(ctx)} : aucun autre magasin ne consomme ces références. {lines[0]}")
+        lines += options[:10]
         lines.append("Valeur immobilisée = disponible × prix moyen pondéré. Redistribution : même référence, sorties récentes, besoin net à 30 jours et gain positif.")
         return reply(lines, graph, links)
     rows.sort(key=lambda r: -r["locked"])
@@ -2236,6 +2337,29 @@ def do_screen(data, scope, ctx):
 
 def do_message(data, scope, ctx):
     """Prépare un message de demande de transfert, de commande ou de relance."""
+    if not ctx.ticket and not ctx.part and scope:
+        act = load_activity(ctx)
+        mine = [r for r in (act or {}).get("transfers", []) if scope in (r["donor"], r["receiver"])
+                and (not ctx.partner or ctx.partner in (r["donor"], r["receiver"]))]
+        if mine:
+            row = sorted(mine, key=lambda r: -r["id"])[0]
+            other = row["donor"] if scope == row["receiver"] else row["receiver"]
+            if re.search(r"refus", ctx.text):
+                ok, why, _ = cession_check(data, scope, row["donor"], row["part"], row["qty"], row["receiver"])
+                text = (f"Nous ne pouvons pas donner suite à la demande n°{row['id']} ({row['qty']} × {name(data, row['part'])}) : "
+                        "la céder ferait passer notre stock sous son niveau de sécurité.")
+                kind = "Refus"
+            elif re.search(r"parti|expedi|envoye", ctx.text):
+                text = f"Les {row['qty']} × {name(data, row['part'])} de la demande n°{row['id']} sont parties. Pensez à les réceptionner dans SIGMA à leur arrivée."
+                kind = "Expédition"
+            else:
+                text = f"Je reviens vers vous au sujet de la demande n°{row['id']} : {row['qty']} × {name(data, row['part'])}."
+                kind = "Suivi"
+            body = f"Bonjour {other},\n\n{text}\n\nCordialement,\n{scope}"
+            facts = [f"{kind} · demande n°{row['id']} : {row['qty']} × {row['part']} de {row['donor']} vers {row['receiver']}, état {TRANSFER_STATES.get(row['state'], row['state'])}."]
+            return reply([f"Voici un message pour {other} au sujet de la demande n°{row['id']}."] + facts, None,
+                         [link(f"Ouvrir la demande n°{row['id']}", "/transferts", id=row["id"])], [],
+                         draft=dict(to=other, subject=f"{kind} · demande n°{row['id']} · {row['part']}", body=body, facts=facts))
     act = load_activity(ctx) if ctx.ticket else None
     if ctx.ticket and act:
         row = next((r for r in act["transfers"] if r["id"] == ctx.ticket), None)
@@ -2377,6 +2501,12 @@ def load_activity(ctx):
 
 
 def do_tracking(data, scope, ctx):
+    if re.search(r"(comment|ou) (je |on )?(confirme|receptionne|valide la reception|declare)|j'ai (bien )?recu|comment (je )?receptionn", ctx.text):
+        return reply([
+            "Pour confirmer une pièce reçue : ouvrez « Transferts intermagasins », choisissez la demande au statut « Expédié » "
+            "et cliquez sur « Réceptionner ». Le stock du magasin est alors augmenté et l'économie comptée.",
+            "Seul le magasin demandeur peut réceptionner, et uniquement une demande déjà expédiée par le magasin donneur.",
+        ], None, [link("Transferts intermagasins", "/transferts")], ["Où en sont mes demandes ?"])
     """État des transferts et commandes visibles par l'utilisateur."""
     act = load_activity(ctx)
     if act is None:
@@ -2510,7 +2640,7 @@ def do_cession(data, scope, ctx):
         and (not ctx.ticket or r["id"] == ctx.ticket)
     ]
     requests.sort(key=lambda r: (r["state"] != "pending", -r["id"]))
-    listing = re.search(r"quel(le)?s? (pieces|references|articles)", ctx.text) and not ctx.requester and not ctx.parts
+    listing = re.search(r"quel(le)?s? (pieces|references|articles)|au total|en tout|combien (de pieces |de references )?je peux ceder", ctx.text) and not ctx.requester and not ctx.parts
     if requests and not listing:
         r = requests[0]
         reserved = r["state"] != "pending"
@@ -2534,6 +2664,17 @@ def do_cession(data, scope, ctx):
             [link(f"Ouvrir la demande n°{r['id']}", "/transferts", id=r["id"]), link("Boîte de réception", "/reception")],
             [f"Où en est le transfert n°{r['id']} ?", f"Quelle est la couverture de {r['part']} à {r['donor']} ?"],
         )
+    if ctx.from_search and ctx.part and ctx.requester:
+        from .proposals import proposal
+        from .schemas import Request
+        qty = ctx.qty or 1
+        s = proposal(data, SimpleNamespace(store=scope), Request(store=ctx.requester, part=ctx.part, qty=qty, vehicle=""))
+        moves = [t for t in s["transfers"] if not ctx.store or t["store"] == ctx.store] or s["transfers"]
+        if moves:
+            t = moves[0]
+            ok, lines, graph = cession_check(data, scope, t["store"], t.get("part", ctx.part), qty, ctx.requester)
+            ctx.store, ctx.part, ctx.qty = t["store"], t.get("part", ctx.part), qty
+            return reply(lines, graph, [link("Transferts intermagasins", "/transferts")])
     donor = scope or ctx.store
     if ctx.part and donor and re.search(r"maximum|au plus|combien (je |on |nous )?(peux|puis|pouvons|peut)[- ]?(je |on |nous )?(donner|ceder|fournir|envoyer|preter)", ctx.text):
         row = next((r for r in analyse(data, scope) if r["store"] == donor and r["part"] == ctx.part), None)
@@ -2577,7 +2718,7 @@ def do_method(data, scope, ctx):
     if refusal and re.search(r"mot[s]? de passe|identifiant|password|cle|token", ctx.text):
         return reply(["Je n'ai accès à aucun mot de passe, identifiant ni clé : ils sont chiffrés côté serveur et ne passent jamais par l'assistant. "
                       "Un administrateur peut réinitialiser un mot de passe depuis l'écran Administration."])
-    if refusal and re.search(r"supprim|efface|vide|detrui|modifie|change|ecrase", ctx.text):
+    if refusal and re.search(r"supprim|efface|vide|detrui|modifie|change|ecrase|baisse|augmente", ctx.text) and not re.search(r"(peux|peut)[- ](tu|vous)|(tu|vous) (peux|pouvez)", ctx.text):
         return reply(["Je ne modifie ni ne supprime aucune donnée : je lis le stock et je calcule. "
                       "Les imports et corrections passent par l'écran Administration, avec une confirmation et une trace dans le journal."])
     if refusal:
@@ -2734,7 +2875,7 @@ HANDLERS = dict(
 )
 
 
-WRITABLE = set(INTENTS) - {"aide", "action", "ecran", "methode", "magasins", "horssujet"}
+WRITABLE = set(INTENTS) - {"aide", "action", "ecran", "methode", "magasins", "horssujet", "fournisseurs", "valeur", "processus"}
 
 STOCK_SOURCES = ["stocks_magasins.csv", "mouvements_stocks.csv", "catalogue_fournisseurs.csv"]
 CASCADE_SOURCES = [*STOCK_SOURCES, "referentiel_equivalences.csv", "referentiel_magasins.csv"]
@@ -2771,7 +2912,9 @@ def answer(data, scope, q, activity=None) -> dict:
         extraction, status, tokens_used = classify(q.question, history)
         if extraction:
             ctx = resolve(data, scope, q, extraction)
-    if ctx.unknown_store:
+    if getattr(ctx, "zero", False):
+        result = clarify("Une quantité de 0 ne demande ni transfert ni achat : indiquez le nombre de pièces à vérifier.", ["et 1 ?", "et 5 ?"])
+    elif ctx.unknown_store:
         result = clarify(
             f"Le magasin {ctx.unknown_store} n'existe pas dans le référentiel. Magasins disponibles : "
             + ", ".join(s["id"] for s in data[0])
@@ -2789,6 +2932,69 @@ def answer(data, scope, q, activity=None) -> dict:
             + [f"{x['id']} : {counts[x['id']]} ligne(s) de stock" + (f", frais d'expédition {euro(x['fee'])} par transfert." if x.get("fee") is not None else ".") for x in sites],
             None, [link("Comparer les magasins", "/")] if not scope else [], ["Quel magasin a le plus de ruptures ?"] if not scope else [],
         )
+    elif ctx.intent == "processus":
+        t = ctx.text
+        fees = ", ".join(f"{x['id']} {euro(x['fee'])}" for x in data[0] if x.get("fee") is not None)
+        if re.search(r"export|excel|csv|imprim|bon de commande|mail", t):
+            lines = ["Je n'exporte, n'imprime et n'envoie rien moi-même : je rédige le texte et je prépare les lignes.",
+                     "Les messages rédigés se copient en un clic, et le bon de commande se génère depuis le panier une fois la commande validée."]
+        elif re.search(r"transfert|\bport\b|expedition|moins cher", t):
+            lines = [f"Un transfert coûte les frais d'expédition du magasin donneur ({fees}).",
+                     "Il n'est proposé que s'il coûte moins cher que l'achat fournisseur le moins cher et si le donneur garde son stock de sécurité. "
+                     "Sinon, la recommandation passe à l'achat : ce n'est donc pas toujours le transfert qui gagne."]
+        elif re.search(r"refuse", t):
+            lines = ["Si le magasin donneur refuse, la demande passe à l'état « Refusé » et le demandeur est prévenu dans sa boîte de réception.",
+                     "Il peut alors relancer une recherche : l'assistant propose le magasin suivant ou un achat fournisseur (question « Et si MAG_03 refuse ? »)."]
+        elif re.search(r"valide|approuve|accepte", t) and not re.search(r"comment", t):
+            lines = ["Une demande de transfert est acceptée ou refusée par le magasin donneur, depuis sa boîte de réception.",
+                     "Une commande fournisseur préparée par un magasin est validée par le central sur la page « Validations » avant envoi."]
+        elif re.search(r"arrive|quand", t):
+            lines = ["Le délai affiché est celui du transfert (2 j entre magasins) ou du fournisseur choisi.",
+                     "Quand le colis arrive, ouvrez « Transferts intermagasins » et cliquez « Réceptionner » sur la demande expédiée : le stock est mis à jour et l'économie comptée."]
+        elif re.search(r"comment", t):
+            lines = ["Les demandes reçues sont dans la « Boîte de réception » : ouvrez la demande, puis « Accepter », « Préparer », « Expédier » ou « Refuser ».",
+                     "Pour demander une pièce : page « Demander une pièce », choisissez la solution proposée, ajoutez-la au panier puis envoyez la demande depuis le panier."]
+        else:
+            lines = ["Je n'exporte, n'imprime et n'envoie rien moi-même : je rédige le texte et je prépare les lignes.",
+                     "Les messages rédigés se copient en un clic, et le bon de commande se génère depuis le panier une fois la commande validée."]
+        result = reply(lines, None, [link("Transferts intermagasins", "/transferts"), link("Boîte de réception", "/reception")],
+                       ["Où en sont mes demandes ?", "Fais-moi le point"])
+    elif ctx.intent == "valeur":
+        rows = sorted((r for r in analyse(data, scope) if r["available"] > 0 and (not ctx.stores or r["store"] in ctx.stores)),
+                      key=lambda r: -(r["available"] * r["price"]))[:5]
+        total = sum((r["available"] * r["price"] for r in analyse(data, scope) if not ctx.stores or r["store"] in ctx.stores), D(0))
+        result = reply(
+            ([f"Le stock qui pèse le plus{where(ctx)} est {rows[0]['part']} ({name(data, rows[0]['part'])}) à {rows[0]['store']} : "
+              f"{rows[0]['available']} × {euro(rows[0]['price'])} = {euro(rows[0]['available'] * rows[0]['price'])}, sur {euro(total)} au total."] if rows else ["Aucun stock disponible."])
+            + [f"{r['store']} / {r['part']} : {r['available']} × {euro(r['price'])} = {euro(r['available'] * r['price'])}, couverture {fr(r['cover'], 0)} j." for r in rows[1:]],
+            chart("Valeur disponible (PMP)", "eur", [(f"{r['store']} · {r['part']}", r["available"] * r["price"]) for r in rows]),
+            [link("Ouvrir les stocks", "/inventaire")], ["Quels sont les surstocks ?", "Quel stock dort depuis plus d'un an ?"],
+        )
+    elif ctx.intent == "fournisseurs":
+        offers = data[3]
+        by = defaultdict(list)
+        for o in offers:
+            by[o["supplier"]].append(o)
+        names_ = sorted(by)
+        if ctx.supplier:
+            mine = sorted(by[ctx.supplier], key=lambda o: o["part"])
+            result = reply(
+                [f"{ctx.supplier} propose {len(mine)} offre(s) dans le catalogue, délai moyen {fr(sum(D(o['days']) for o in mine) / max(1, len(mine)), 1)} j."]
+                + [f"{o['part']} ({name(data, o['part'])}) : {euro(o['price'])} HT, {o['days']} j, minimum {o['minimum']}." for o in mine[:8]],
+                None, [link("Fournisseurs", "/fournisseurs")], [f"Combien coûte {mine[0]['part']} chez les fournisseurs ?"] if mine else [],
+            )
+        else:
+            stats = sorted(((n, len(v), sum(D(o["days"]) for o in v) / len(v)) for n, v in by.items()), key=lambda x: x[2])
+            head = f"{len(names_)} fournisseur(s) dans le catalogue : {', '.join(names_)}."
+            if re.search(r"rapide", ctx.text):
+                head = f"En moyenne, {stats[0][0]} est le plus rapide avec {fr(stats[0][2], 1)} j de délai sur {stats[0][1]} offre(s)."
+            result = reply(
+                [head] + [f"{n} : {c} offre(s), délai moyen {fr(d, 1)} j." for n, c, d in stats]
+                + ["Pour une pièce donnée, le classement tient compte du prix (60 pts), du délai (30 pts) et de la disponibilité (10 pts)."],
+                chart("Délai moyen par fournisseur", "nombre", [(n, d) for n, c, d in stats]),
+                [link("Fournisseurs", "/fournisseurs")],
+                [f"{stats[0][0]} vend quoi ?", "Combien coûte 0710-00102 chez les fournisseurs ?"],
+            )
     elif ctx.intent == "horssujet":
         result = clarify(
             "Je suis l'assistant des stocks SIGMA : je réponds sur les pièces, les stocks, les transferts, les fournisseurs, "
