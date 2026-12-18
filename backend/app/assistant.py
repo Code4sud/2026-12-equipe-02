@@ -864,7 +864,7 @@ def resolve(data, scope, q, oreus):
         elif last.intent == "cession":
             intent = "cession"
             ctx.text = t = t + " quelles pieces"
-    if intent in ("fournisseurs", "recherche") and parts and not ctx.qty and re.search(r"^(quels? )?fournisseurs? (pour|de|qui)", raw):
+    if intent in ("fournisseurs", "recherche") and parts and re.search(r"^(quels? |quel )?fournisseurs? (pour|de|qui)", raw) and not re.search(r"\bmag", raw) and not vehicle:
         intent = "offres"
     if parts and not ctx.qty and re.search(r"ou (trouver|est|sont|y a-t-il|en trouver)", raw) and intent in ("recherche", "inconnu", "stock"):
         intent = "stock"
@@ -873,6 +873,11 @@ def resolve(data, scope, q, oreus):
         stores = [x["id"] for x in data[0]]
     if intent == "processus" and last and last.intent in ("recherche", "pourquoi", "action", "offres", "message", "scenario") and re.search(r"\bsi\b.*refus", raw):
         intent = "scenario"
+    if last and last.intent == "scenario" and re.search(r"combien (ca|cela) (coute|fait)|le cout|c'est combien", raw):
+        intent = "recherche"
+        ctx.inherited.append("intent")
+    if last and last.intent in ("scenario", "recherche", "offres") and re.fullmatch(r"(et )?(c'est|est-ce)( vraiment)? fiables?( \?)?", raw.strip(" ?")):
+        intent = "methode"
     if last and last.intent in ("magasins", "comparaison") and not scope and re.search(r"lequel|laquelle|quel magasin|le plus|le moins", raw):
         intent = "comparaison"
         stores = [x["id"] for x in data[0]]
@@ -3181,6 +3186,19 @@ def answer(data, scope, q, activity=None) -> dict:
     elif ctx.intent in HANDLERS:
         ctx.activity = activity
         result = HANDLERS[ctx.intent](data, scope, ctx)
+        if ctx.part and ctx.intent in ("dormants", "surstocks", "alertes") and re.search(r"est[- ](il|elle)|va manquer|risque|en rupture \?|\?$", ctx.text):
+            n = re.match(r"(\d+)", result["lines"][0] or "")
+            if n:
+                yes = int(n[1]) > 0
+                what = {"dormants": "dormant (sans sortie depuis plus de 6 mois)", "surstocks": "en surstock (plus de 6 mois de couverture)",
+                        "alertes": "en alerte"}[ctx.intent]
+                result["lines"].insert(0, f"{'Oui' if yes else 'Non'}, {ctx.part} {'est' if yes else 'n’est pas'} {what}{where(ctx)}.")
+        if ctx.intent == "stock" and ctx.part and ctx.store and re.search(r"suffit|assez|suffisant", ctx.text):
+            row = next((r for r in analyse(data, scope) if r["store"] == ctx.store and r["part"] == ctx.part), None)
+            if row:
+                ok = row["available"] > 0 and (row["safety"] is None or row["available"] >= row["safety"])
+                result["lines"].insert(0, f"{'Oui' if ok else 'Non'} : {row['available']} disponible(s) de {ctx.part} à {ctx.store}"
+                                          + (f", pour un stock de sécurité de {fr(row['safety'], 3)}." if row["safety"] is not None else " (consommation trop faible pour calculer une sécurité)."))
         if ctx.intent == "stock" and ctx.part and re.search(r"\bprix\b|valeur|vaut|coute|tarif|\bpmp\b", ctx.text):
             head = stock_value_head(data, scope, ctx)
             if head:
