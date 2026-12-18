@@ -388,3 +388,12 @@ def test_jury_battery_more_questions(data):
     # Un compte magasin peut citer un autre magasin sans consulter ses données.
     other = answer(data, "MAG_01", Chat(question="Je peux avoir 4 pièces M100 de MAG_02 ?"), activity())
     assert other["intent"] == "recherche"
+
+
+def test_oral_blanc_questions(data):
+    general = answer(data, "MAG_01", Chat(question="peut on transferer les pièces d'un magasin à un autre"), activity())
+    assert general["intent"] == "processus" and general["text"].startswith("Oui")
+    ranking = answer(data, "MAG_01", Chat(question="quelles sont les magasins qui ont le plus de pièces en stock"), activity())
+    assert ranking["text"].startswith("Le classement des magasins est réservé au compte central")
+    central = ask(data, "quelles sont les magasins qui ont le plus de pièces en stock")
+    assert central["intent"] == "comparaison" and "stock disponible" in central["text"]
