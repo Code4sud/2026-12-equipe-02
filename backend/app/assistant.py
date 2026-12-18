@@ -48,13 +48,16 @@ INTENTS = (
     "ecran",
     "cession",
     "methode",
+    "magasins",
+    "horssujet",
 )
 PART_INTENTS = {
+    "cession",
     "stock", "recherche", "offres", "referentiel", "historique", "previsions", "action", "pourquoi", "scenario",
     "message",
 }
 REQUIRES_PART = {"recherche", "offres", "referentiel", "action", "scenario"}
-QTY_INTENTS = {"recherche", "offres", "action", "pourquoi", "scenario", "message"}
+QTY_INTENTS = {"recherche", "offres", "action", "pourquoi", "scenario", "message", "cession"}
 LABELS = {
     "date": "Date des données",
     "stock": "Stock",
@@ -79,6 +82,8 @@ LABELS = {
     "ecran": "Aide à l'écran",
     "cession": "Cession sans risque",
     "methode": "Fiabilité et méthode",
+    "magasins": "Magasins du réseau",
+    "horssujet": "Hors sujet",
     "inconnu": "Question non reconnue",
 }
 VOCABULARY = set(
@@ -387,6 +392,7 @@ def normalize(question, data):
         lambda m: m[1] + m[2] if m[1] + m[2] in ids else m[0],
         t,
     )
+    t = re.sub(r"\b(\d{4})[\s_](\d{5})\b", lambda m: m[1] + "-" + m[2] if m[1] + "-" + m[2] in ids else m[0], t)
     t = re.sub(r"\b[a-z]+\b", lambda m: SYNONYMS.get(m[0], m[0]), t)
     vocabulary = set(VOCABULARY)
     for row in data[1]:
@@ -405,9 +411,30 @@ def normalize(question, data):
     return re.sub(r"\b[a-z]{5,}\b", fix, t)
 
 
+OFF_TOPIC = (
+    r"quelle heure|\bmeteo\b|\bblague\b|raconte[- ]moi|\bton (nom|age)\b|quel age|\brecette\b|\bfoot|\bfilm\b|\bmusique\b|"
+    r"\bpoeme\b|chante|\bcapitale\b|\bpresident\b|\bmatch\b|quel temps|temps fait|\bpluie\b|\bgagne le\b|\bpolitique\b"
+)
+REFUSAL = (
+    r"mot[s]? de passe|\bidentifiants?\b|\bpassword\b|cle (d'api|api|oreus)|\btoken\b|"
+    r"\b(supprime|efface|vide|detrui|modifie|change|ecrase)\w* (le |la |les |l'|mon |ma |mes |du |des |tout le |toute la )?(stock|donnees|base|compte|historique|mouvement|commande)|"
+    r"(peux|peut|pourrais|sais)[- ](tu|vous|il|elle)? ?(passer|valider|lancer|faire|envoyer|accepter|executer|confirmer) (toi[- ]meme |tout seul |seul )?(la |une |les |des |cette |ce )?(commande|transfert|achat|demande)s?( toi[- ]meme| tout seul| seul| a ma place| automatiquement)|"
+    r"toi[- ]meme|a ma place|tout seul|automatiquement"
+)
+
+
 def local_intent(t):
+    if not re.search(r"[a-z0-9]", t):
+        return "aide"
+    rest = re.sub(r"^(bonjour|bonsoir|salut|hello|coucou|hey)\b[\s,!.]*", "", t)
+    if rest != t and len(rest) > 3:
+        t = rest
+    if re.search(OFF_TOPIC, t) and not re.search(r"stock|piece|magasin|mag_|fournisseur|transfert|commande", t):
+        return "horssujet"
+    if re.search(REFUSAL, t):
+        return "methode"
     if re.search(
-        r"^(bonjour|bonsoir|salut|hello|coucou|merci|aide|help)\b|que (peux|sais)[- ]tu|"
+        r"^(bonjour|bonsoir|salut|hello|coucou|merci|aide|help)\b|^(ok |super |parfait |top |genial |d'accord )+merci\b|que (peux|sais)[- ]tu|"
         r"comment (ca marche|t'utiliser|fonctionne)|\baide\b|qui es[- ]tu",
         t,
     ):
@@ -417,7 +444,8 @@ def local_intent(t):
         r"\b(explique|decri)\w*[- ]?(moi|nous)? (cette|la|cet|l') ?(page|ecran|vue|tableau)|ou suis[- ]je|"
         r"(que|qu'est[- ]ce que?) (veut|veulent) dire|ca veut dire quoi|\bsignifie\b|\bdefinition\b|"
         r"c'?est quoi (la |le |l'|les )?(colonne|notion|indicateur|terme|statut)|"
-        r"c'?est quoi (le |la |l'|un |une )?(" + "|".join(GLOSSARY_WORDS) + r")\b",
+        r"(c'?est quoi|qu'est[- ]ce que?|qu'est[- ]ce qu') ?(le |la |l'|un |une |les |des )?(" + "|".join(GLOSSARY_WORDS) + r")\b|"
+        r"^(definition|defini\w*|signification) (de |du |d')?(le |la |l'|un |une )?(" + "|".join(GLOSSARY_WORDS) + r")\b",
         t,
     ):
         return "ecran"
@@ -431,10 +459,13 @@ def local_intent(t):
     if re.search(
         r"d'ou viennent (tes|vos|les|ces) (chiffres|donnees|calculs|resultats)|\b(ia|intelligence artificielle|chatbot|assistant|tu) "
         r"(peu[tx]|pourrai[st]?)[- ](il |elle |tu )?(se |te |vous )?tromp|fiab\w* (de |des )?(tes|vos|l'ia|l'assistant|ia|reponses|chiffres|calculs|previsions)|"
-        r"(quelles?|tes|vos) sources|halluc|peut[- ]on (te |vous )?faire confiance",
+        r"^(et )?(quelle est )?la fiabilite ?\??$|(tes|vos|les) (reponses|chiffres|calculs|resultats) (sont|est)[- ]?(ils |elles )?(vraiment )?(fiables?|justes?|exacts?|surs?|vrais?)|"
+        r"quel(le)? (ia|intelligence artificielle|modele|llm)\b|tu utilises quel|\boreus\b|(tes|vos) limites|limitations|(quelles?|tes|vos) sources|halluc|peut[- ]on (te |vous )?faire confiance",
         t,
     ):
         return "methode"
+    if re.search(r"qui (peut|pourrait|peuvent) (me |nous )?(depanner|fournir|preter|ceder|donner|envoyer)|qui a (du |des |de la )?(stock|pieces?)", t):
+        return "recherche"
     if re.search(
         r"sans (aucun |prendre de |courir de )?risques?|sans (me |nous |se )?(mettre|tomber|passer) (en |sous )|"
         r"\b(mes|nos|mon|notre|son|leur) stocks? (est |sont |seront |serait |seraient )?(\w+ )?(suffis|assez)|"
@@ -468,14 +499,16 @@ def local_intent(t):
     if re.search(
         r"ou en est|ou en sont|\bsuivi\b|statut (de|du|des)|mes (demandes|transferts|commandes)|"
         r"demandes? en (attente|cours)|transferts? en (attente|cours)|commandes? en (attente|cours)|"
-        r"(a|en attente de) (valider|traiter)|m'attend|attend\w* (ma|mon|notre|votre|une) (validation|reponse|decision|accord)|"
+        r"(a|en attente de) (valider|traiter)|m'attend|transferts? (sont |qui sont )?en cours|quels transferts (sont|ont)|"
+        r"(mes |les )?commandes? (fournisseurs? )?(sont )?en attente|demandes? a traiter|demandes? (ai[- ]je |j'ai |avons[- ]nous |as[- ]tu )?recue?s?|(ai[- ]je|j'ai|avons[- ]nous) recu|"
+        r"attend\w* (ma|mon|notre|votre|une) (validation|reponse|decision|accord)|"
         r"quand (vais|va|vont|allons|est[- ]ce que)[- ]?(je |on |nous |il |elle )?(\w+ )?(recevoir|arriver|etre livre)|ma (piece|commande|livraison) (arrive|est)|"
         r"qu'est[- ]ce qui attend|\b(transfert|demande|commande) (n ?°?|no |numero |#)\s*\d+",
         t,
     ):
         return "suivi"
     if re.search(
-        r"briefing|point du jour|fais (moi )?le point|quoi de neuf|synthese|etat des lieux|resume (de )?(la )?situation|"
+        r"briefing|point du jour|fais[- ]?(moi |nous )?le point|faites[- ]?(moi |nous )?le point|quoi de neuf|synthese|etat des lieux|resume (de )?(la )?situation|"
         r"situation (du jour|actuelle)|etat de la situation|etat des stocks|tableau de bord|^(et )?aujourd'hui",
         t,
     ):
@@ -487,14 +520,23 @@ def local_intent(t):
         t,
     ):
         return "action"
+    if re.search(r"combien (de|d'|y a[- ]t[- ]il de|il y a de|existe[- ]t[- ]il de) ?(magasins?|sites?)|(quels|liste) (sont )?(les |des )?magasins|quels sont (les |vos )?sites", t):
+        return "magasins"
     if re.search(r"quel(le)?s? (pieces|references|articles) (dois[- ]je |faut[- ]il |doit[- ]on |a |)(commander|acheter|reapprovisionner|reassortir)|que (dois[- ]je|faut[- ]il|doit[- ]on) (commander|acheter)", t):
         return "alertes"
-    if re.search(r"quels? transferts? (proposer|faire|possibles?|conseill|recommand)|opportunit|eviter (des |les )?achats", t):
+    if re.search(r"quels? transferts? (proposer|faire|possibles?|conseill|recommand)|opportunit|eviter (des |les )?achats|"
+                 r"econom\w* (sont |seraient )?(possibles?|potentielles?|a faire|a realiser)|econom\w* (avec|grace a|par) (les )?transferts", t):
         return "economies"
+    if re.search(r"que (me )?(proposes|conseilles|recommandes)[- ]tu|que (faut[- ]il|dois[- ]je|doit[- ]on) faire|quelle (est la )?solution|que faire\b", t):
+        return "recherche"
     if re.search(r"surstock|sur-stock|trop de stock|excedent", t):
         return "surstocks"
     if re.search(r"dorm|immobil|sans sortie|ne (se )?(vend|sort)", t):
         return "dormants"
+    if re.search(r"\bprevi|\bprevoi|projection", t):
+        return "previsions"
+    if re.search(r"out of stock|shortage", t):
+        return "alertes"
     if re.search(r"ruptur|critique|alerte|risque|manquer|en danger|urgen", t) and not re.search(
         r"combien de jours|couverture", t
     ):
@@ -513,7 +555,8 @@ def local_intent(t):
         return "historique"
     if re.search(
         r"\boffres?\b|moins cher|meilleur prix|prix le plus bas|plus rapide|plus vite|"
-        r"delai de livraison|classement|meilleur fournisseur|compar",
+        r"delai de livraison|delai (du |des |de mon |mon )?fournisseurs?|classement|meilleur fournisseur|compar|"
+        r"chez (les |quel |quels )?fournisseurs?|prix (fournisseurs?|d'achat)|combien coute|\btri\w* par|classe\w* par|meilleur(e)? (score|note)",
         t,
     ) and not re.search(r"transf", t):
         return "offres"
@@ -547,11 +590,11 @@ def find_parts(question, data, fuzzy=False):
     if not fuzzy:
         return []
     # Correspondance partielle : mots de la désignation présents, même mal orthographiés.
-    qwords = sorted(set(q.split()))
+    qwords = sorted(w for w in set(q.split()) if w not in VOCABULARY and w.rstrip("sx") not in VOCABULARY)
     scored = []
     for p, l in labels.items():
         lw = [w for w in phrase(l).split() if len(w) >= 4]
-        hit = [w for w in lw if w in qwords or get_close_matches(w, qwords, 1, 0.84)]
+        hit = [w for w in lw if w in qwords or (len(w) >= 7 and get_close_matches(w, qwords, 1, 0.9))]
         if lw and hit and max(map(len, hit)) >= 5 and (len(hit) >= 2 or len(hit) / len(lw) >= 0.5 or max(map(len, hit)) >= 8):
             scored.append((len(hit) / len(lw), len(hit), p))
     if not scored:
@@ -595,6 +638,8 @@ def find_qty(t, parts):
 
 
 def find_months(t):
+    if re.search(r"mois prochain|prochain mois|mois qui vient|30 (prochains )?jours|d'ici un mois", t):
+        return 1
     m = re.search(r"\b(\d{1,2}|un|une|deux|trois|quatre|six|douze)\s*mois", t)
     if m:
         return WORD_NUMBERS.get(m[1]) or int(m[1])
@@ -621,11 +666,12 @@ def resolve(data, scope, q, oreus):
         r"\b(?:aupres de|apres de|depuis|de chez|en provenance d[eu]|venant d[eu]|pris a)\s+(?:le\s+)?(?:magasin\s+)?(mag[\s_-]*\d+)",
         t,
     ) or re.search(
-        r"\b(?:demande|message|mail|courriel|relance|ecri\w*|redige\w*)\s+(?:de transfert\s+)?(?:a|au|pour)\s+(?:le\s+)?(?:magasin\s+)?(mag[\s_-]*\d+)",
+        r"\b(?:demande|message|mail|courriel|relance|ecri\w*|redige\w*)\s+(?:de transfert\s+)?(?:a|au|pour)\s+(?:le\s+)?(?:magasin\s+)?(mag[\s_-]*\d+)|"
+        r"\brelance\w*\s+(?:le\s+)?(?:magasin\s+)?(mag[\s_-]*\d+)",
         t,
     )
     if donor:
-        ctx.partner = (find_stores(donor[1], data)[0] or [""])[0]
+        ctx.partner = (find_stores(next(g for g in donor.groups() if g), data)[0] or [""])[0]
         t_sites = t[: donor.start()] + " " + t[donor.end() :]
     else:
         t_sites = t
@@ -639,7 +685,7 @@ def resolve(data, scope, q, oreus):
     ] + [
         m[1]
         for m in re.finditer(
-            r"\b([a-z]+[_-]?\d+)\s+(?:ne (?:peut|pouvait|pourrait) (?:pas|plus)|(?:est|etait|serait) (?:ferme|indisponible|en rupture|en panne))",
+            r"\b([a-z]+[_-]?\d+)\s+(?:ne (?:peut|pouvait|pourrait) (?:pas|plus)|(?:est|etait|serait) (?:ferme|indisponible|en rupture|en panne)|refus\w*|dit non|disait non)",
             t,
         )
     ]
@@ -682,9 +728,10 @@ def resolve(data, scope, q, oreus):
         intent = primary
     category = next((v for v in ("MOTO", "AUTO") if v.lower() in tokens(raw)), "")
     network = category and ctx.partner and re.search(r"recuper|transfer|obtenir", raw)
-    coverage = ("couverture" in raw and not re.search("veut dire|signifi|quoi|definition", raw)) or (last and "calcul" in raw and "couverture" in fold(last.question))
+    coverage = intent != "cession" and (("couverture" in raw and not re.search("veut dire|signifi|quoi|definition", raw)) or bool(last and "calcul" in raw and "couverture" in fold(last.question)))
     redistribution = "redistribu" in raw and "magasin" in raw
-    upcoming = "rupture" in raw and re.search(r"prochain|anticip|avant (?:le|la)|bientot", raw)
+    upcoming = ("rupture" in raw and re.search(r"prochain|anticip|avant (?:le|la)|bientot", raw)) or bool(
+        re.search(r"(la |le )?plus urgente?|en premier|la pire|le pire|prioritaire|par quoi commencer", raw) and not parts)
     if network:
         intent = "recherche"
     elif redistribution:
@@ -705,6 +752,29 @@ def resolve(data, scope, q, oreus):
             if re.search(rf"\b{word} (pieces?|unites?|exemplaires?)\b", raw) and count > 1:
                 ctx.qty = count
                 break
+    if last and last.intent in ("dormants", "surstocks") and re.search(
+            r"envoy|redistribu|ou (les )?(mettre|envoyer|placer)|a qui|interesse\w* (d'autres|les autres|un autre)|autres magasins", raw):
+        intent, redistribution = "dormants", True
+        ctx.months = ctx.months or last.months
+    if last and last.intent == "previsions" and re.search(
+            r"faut[- ]il (commander|acheter|reapprovisionner)|dois[- ]je (commander|acheter)|besoin net|combien (en )?commander", raw):
+        intent = "previsions"
+        ctx.months = ctx.months or last.months
+        ctx.inherited.append("intent")
+    if last and last.intent == "cession" and re.search(r"reste|restera|combien de jours|couverture|apres (ca|cela|ce transfert)", raw):
+        intent = "cession"
+        ctx.inherited.append("intent")
+    if re.search(r"que (dois[- ]je|faut[- ]il|doit[- ]on) faire( maintenant| ensuite| d'abord)?|que faire( maintenant)?", raw) and not parts:
+        intent = "suivi" if last and last.intent in ("suivi", "cession") else "briefing"
+    if not scope and re.search(r"compar\w* (les |des |tous les )?(\d |trois |3 |deux )?magasins|compare tout", raw):
+        intent = "comparaison"
+        stores = [x["id"] for x in data[0]]
+    bare = re.fullmatch(r"(?:et |pour |avec |si |plutot )?(\d{1,5})\s*(?:pieces?|unites?|u)?\s*\??", t.strip())
+    if bare and last and last.intent in QTY_INTENTS:
+        ctx.qty = int(bare[1])
+        if intent == "inconnu":
+            intent = last.intent
+            ctx.inherited.append("intent")
     if (
         intent == "inconnu"
         and last
@@ -751,13 +821,17 @@ def resolve(data, scope, q, oreus):
                                r"(magasin|site) le plus (expose|critique|a risque|touche)|classement des magasins", t):
         intent = "comparaison"
         stores = [x["id"] for x in data[0]]
+    if intent == "pourquoi" and last and last.intent == "cession":
+        intent = "cession"
+        ctx.inherited.append("intent")
     if intent == "pourquoi" and last:
         ctx.topic = last.intent
     ctx.intent = intent
 
     global_scope = bool(
         re.search(
-            r"\b(tous|toutes|global|ensemble|reseau|partout)\b|quel(le)?s? (pieces|references|articles)",
+            r"\b(tous|toutes|global|globale|ensemble|reseau|partout)\b|quel(le)?s? (pieces|references|articles)|"
+            r"combien vaut (mon|notre|le|tout le) stock|valeur (totale |globale )?(de mon|du|de notre|de mon) stock|etat de mon stock",
             t,
         )
     )
@@ -885,6 +959,9 @@ def examples(data, scope):
 
 
 def do_help(data, scope, ctx, unknown=False):
+    if re.search(r"^(ok |super |parfait |top |genial |d'accord )?(merci|thanks)", ctx.text or ""):
+        return reply(["Avec plaisir. Posez une autre question quand vous voulez : stock, transfert, fournisseur, rupture ou prévision."],
+                     None, [], ["Fais-moi le point", "Quelles sont les ruptures critiques ?"])
     head = (
         "Je n'ai pas compris la demande. "
         if unknown
@@ -930,6 +1007,11 @@ def do_stock(data, scope, ctx):
                 f"cessible {r['spare']} · statut {r['status']}."
             )
         lines.append("Disponible = physique − réservé. Cessible = disponible − sécurité (consommation × délai × 1,5).")
+        if len(sel) == 1 and re.search(r"securite|cessible", ctx.text):
+            r = sel[0]
+            lines.insert(0, f"{r['store']} / {r['part']} : stock de sécurité "
+                         + (f"{fr(r['safety'], 3)} ({fr(r['rate'], 6)} sortie/j × {fr(r['lead'])} j de délai × 1,5), {r['spare']} pièce(s) cessible(s) sur {r['available']} disponible(s)."
+                            if r["safety"] is not None else "inconnu : historique ou délai fournisseur insuffisant, aucune pièce n'est cessible."))
         return reply(
             lines,
             chart("Disponible par magasin", "nombre", [(f"{r['store']} · {r['part']}", r["available"]) for r in sel]),
@@ -1231,7 +1313,16 @@ def imminent(data, scope, ctx):
                          key=lambda r: (-r["lead"], r["store"], r["part"]))
         future = sorted((r for r in rows if r["forecasts"] and r["forecasts"][0]["risk"]),
                         key=lambda r: (r["cover"], r["store"], r["part"]))
-        lines = ["0 stock(s) positif(s) sous le délai fournisseur dans cette sélection."]
+        lines = []
+        if future:
+            r0 = future[0]
+            lines.append(f"La pièce la plus proche de la rupture est {r0['part']} ({name(data, r0['part'])}) à {r0['store']} : "
+                         f"{r0['available']} disponible(s) pour environ {fr(r0['cover'])} jour(s) de consommation.")
+        elif already:
+            r0 = already[0]
+            lines.append(f"Aucun stock positif ne passera sous le délai fournisseur, mais {len(already)} pièce(s) consommée(s) sont déjà en rupture, "
+                         f"dont {r0['part']} à {r0['store']}.")
+        lines.append("0 stock(s) positif(s) sous le délai fournisseur dans cette sélection.")
         links = []
         if already:
             row = already[0]
@@ -1377,6 +1468,9 @@ def do_overstock(data, scope, ctx):
 
 def do_forecast(data, scope, ctx):
     horizon = ctx.months if ctx.months in (1, 3, 6) else 3
+    beyond = ctx.months and ctx.months not in (1, 3, 6)
+    if beyond:
+        horizon = min((1, 3, 6), key=lambda h: (abs(h - ctx.months), -h))
     requested = re.search(r"\b([136](?:\s*(?:,|et|ou|/)\s*[136])+)\s*mois\b", ctx.text)
     horizons = sorted({int(m) for m in re.findall(r"[136]", requested[1])}) if requested else [horizon]
     rows = analyse(data, scope)
@@ -1408,6 +1502,9 @@ def do_forecast(data, scope, ctx):
                 f"Prévision à {', '.join(map(str, horizons))} mois pour {name(data, ctx.part) if ctx.part else ', '.join(ctx.parts)}{where(ctx)} : "
                 f"{risky} ligne(s) sur {len(sel)} en risque de rupture.",
             )
+        if beyond:
+            lines.insert(1, f"Les prévisions sont calculées à 1, 3 et 6 mois : l'horizon de {ctx.months} mois est ramené à {horizon} mois "
+                            "pour rester fiable.")
         lines.append("Prévision = sorties par jour sur 180 jours maximum × 30 × horizon. Fiabilité selon l'erreur moyenne observée.")
         lines.append(f"Extraction des stocks du {as_of(data):%d/%m/%Y}.")
         r0 = sel[0] if sel else None
@@ -1783,6 +1880,7 @@ def do_compare(data, scope, ctx):
         )
     stores = ctx.stores[:4]
     cols, lines, graph_rows = [], [], []
+    metrics = []
     for st in stores:
         sel = [r for r in rows if r["store"] == st and (not ctx.parts or r["part"] in ctx.parts)]
         value = sum((r["available"] * r["price"] for r in sel), D(0))
@@ -1796,6 +1894,7 @@ def do_compare(data, scope, ctx):
             graph_rows.append((st, r["available"]))
         else:
             cols.append([str(len(sel)), euro(value), str(out), str(crit), euro(dormant)])
+            metrics.append((st, value, out, crit, dormant))
             lines.append(f"{st} : {euro(value)} de stock disponible, {out} rupture(s), {crit} critique(s), {euro(dormant)} dormant.")
             graph_rows.append((st, value))
     if ctx.part:
@@ -1808,8 +1907,21 @@ def do_compare(data, scope, ctx):
         )
     else:
         names = ["Références", "Valeur disponible", "Ruptures", "Critiques", "Valeur dormante"]
-        exposed = max(zip(stores, cols), key=lambda x: int(x[1][3]))
-        head = f"Comparaison de {' et '.join(stores)} : {exposed[0]} est le plus exposé avec {exposed[1][3]} article(s) critique(s)."
+        least = bool(re.search(r"\bmoins\b", ctx.text))
+        pick = min if least else max
+        word = "moins" if least else "plus"
+        if re.search(r"dorm|immobil", ctx.text):
+            m = pick(metrics, key=lambda x: x[4])
+            head = f"Comparaison de {' et '.join(stores)} : {m[0]} a le {word} de stock dormant, {euro(m[4])}."
+        elif re.search(r"valeur|plus de stock|moins de stock|stock le plus", ctx.text):
+            m = pick(metrics, key=lambda x: x[1])
+            head = f"Comparaison de {' et '.join(stores)} : {m[0]} a le {word} de stock disponible, {euro(m[1])}."
+        elif re.search(r"rupture", ctx.text):
+            m = pick(metrics, key=lambda x: x[2])
+            head = f"Comparaison de {' et '.join(stores)} : {m[0]} a le {word} de ruptures, {m[2]} référence(s) à 0 disponible."
+        else:
+            m = pick(metrics, key=lambda x: x[3])
+            head = f"Comparaison de {' et '.join(stores)} : {m[0]} est le {word} exposé avec {m[3]} article(s) critique(s)."
     table = dict(columns=[""] + stores, rows=[[n] + [c[i] for c in cols] for i, n in enumerate(names)])
     return reply(
         [head] + lines,
@@ -1823,6 +1935,26 @@ def do_compare(data, scope, ctx):
 # ---------------------------------------------------------------- aide à l'écran
 
 GLOSSARY = {
+    "pmp": (
+        "PMP (prix moyen pondéré)",
+        "coût moyen d'achat d'une pièce, pondéré par les quantités achetées. Il sert à valoriser le stock et les montants immobilisés.",
+        "valeur = quantité × PMP",
+    ),
+    "rupture": (
+        "Rupture",
+        "plus aucune pièce disponible (physique − réservé = 0) alors que la pièce est consommée : le magasin ne peut plus servir la demande.",
+        "rupture = disponible ≤ 0",
+    ),
+    "fiabilite": (
+        "Fiabilité des prévisions",
+        "indice élevé, moyen ou faible selon la profondeur de l'historique et l'erreur moyenne observée quand on prédit chaque mois passé à partir des six précédents.",
+        "élevée si erreur < 25 % de la moyenne et au moins 12 + h mois d'historique",
+    ),
+    "delai": (
+        "Délai fournisseur",
+        "nombre de jours annoncés par le fournisseur pour livrer. Le plus court délai des offres en stock sert au calcul du stock de sécurité.",
+        None,
+    ),
     "disponible": (
         "Disponible",
         "stock physique moins les quantités réservées : c'est ce qui peut vraiment sortir du magasin.",
@@ -1925,7 +2057,11 @@ GLOSSARY_ALIASES = {
     "critique": ["critique", "critiques"],
     "elevee": ["elevee", "eleve"],
     "moderee": ["moderee", "modere"],
-    "note": ["note", "score", "notation"],
+    "note": ["note", "score", "notation", "score fournisseur", "note fournisseur"],
+    "pmp": ["pmp", "prix moyen pondere", "prix moyen"],
+    "rupture": ["rupture", "ruptures", "en rupture"],
+    "fiabilite": ["fiabilite", "indice de fiabilite"],
+    "delai": ["delai fournisseur", "delai de livraison", "delai"],
     "economie": ["achat evite", "economie"],
     "cascade": ["cascade"],
     "equivalent": ["equivalent", "equivalence", "equivalents", "equivalences"],
@@ -2049,8 +2185,9 @@ def do_screen(data, scope, ctx):
             "reserve": "/inventaire", "physique": "/inventaire", "seuil": "/inventaire", "consommation": "/mouvements",
             "dormant": "/dormants", "immobilise": "/dormants", "surstock": "/alertes", "critique": "/alertes",
             "elevee": "/alertes", "moderee": "/alertes", "note": "/fournisseurs", "economie": "/transferts",
-            "cascade": "/recherche", "equivalent": "/vehicules",
-        }[key]
+            "cascade": "/recherche", "equivalent": "/vehicules", "pmp": "/inventaire", "rupture": "/alertes",
+            "fiabilite": "/previsions", "delai": "/fournisseurs",
+        }.get(key, "/inventaire")
         page = next((v[0] for k, v in PAGES.items() if "/" + k == target), "")
         return reply(
             lines,
@@ -2062,7 +2199,8 @@ def do_screen(data, scope, ctx):
                 ("securite", "C'est quoi le stock de sécurité ?"),
             ) if k not in terms][:2],
         )
-    page = ctx.page if ctx.page in PAGES else None
+    named = next((k for k in PAGES if len(k) >= 4 and re.search(rf"\b{k[:-1]}", ctx.text)), None) if re.search(r"page|ecran|vue|onglet", ctx.text) else None
+    page = named or (ctx.page if ctx.page in PAGES else None)
     if page is None:
         return reply(
             [
@@ -2074,7 +2212,7 @@ def do_screen(data, scope, ctx):
             ["C'est quoi le cessible ?", "C'est quoi la note fournisseur ?"],
         )
     title, what, sugg = PAGES[page]
-    lines = [f"Vous êtes sur « {title} » : cette page montre {what}"]
+    lines = [(f"La page « {title} » montre {what}" if named and named != ctx.page else f"Vous êtes sur « {title} » : cette page montre {what}")]
     keys = {
         "inventaire": ["disponible", "securite", "cessible", "couverture"],
         "recherche": ["cascade", "cessible", "note"],
@@ -2360,6 +2498,8 @@ def cession_check(data, scope, donor, part, qty, receiver="", reserved_already=F
 def do_cession(data, scope, ctx):
     """Peut-on fournir la pièce demandée par un autre magasin sans se mettre en risque ?"""
     act = load_activity(ctx)
+    if "part" in ctx.inherited and re.search(r"demand|reclam", ctx.text):
+        ctx.parts, ctx.part = [], ""
     donors = {scope} if scope else set(ctx.stores)
     requests = [
         r for r in (act or {}).get("transfers", [])
@@ -2395,6 +2535,17 @@ def do_cession(data, scope, ctx):
             [f"Où en est le transfert n°{r['id']} ?", f"Quelle est la couverture de {r['part']} à {r['donor']} ?"],
         )
     donor = scope or ctx.store
+    if ctx.part and donor and re.search(r"maximum|au plus|combien (je |on |nous )?(peux|puis|pouvons|peut)[- ]?(je |on |nous )?(donner|ceder|fournir|envoyer|preter)", ctx.text):
+        row = next((r for r in analyse(data, scope) if r["store"] == donor and r["part"] == ctx.part), None)
+        if row and row["spare"] > 0:
+            ok, lines, graph = cession_check(data, scope, donor, ctx.part, row["spare"], ctx.requester)
+            lines.insert(0, f"{donor} peut céder au maximum {row['spare']} × {ctx.part} sans passer sous son stock de sécurité.")
+            ctx.qty = row["spare"]
+            return reply(lines, graph, [link("Transferts intermagasins", "/transferts")])
+        if row:
+            return reply([f"{donor} ne peut céder aucune pièce {ctx.part} sans risque : "
+                          + (f"{row['available']} disponible(s) pour un stock de sécurité de {fr(row['safety'], 3)}." if row["safety"] is not None
+                             else "sa sécurité est inconnue (historique ou délai fournisseur manquant).")])
     if ctx.part and donor:
         qty = ctx.qty or 1
         ok, lines, graph = cession_check(data, scope, donor, ctx.part, qty, ctx.requester)
@@ -2422,6 +2573,33 @@ def do_cession(data, scope, ctx):
 
 def do_method(data, scope, ctx):
     """Origine des chiffres, contrôles et limites, pour répondre à « peut-on te faire confiance ? »."""
+    refusal = re.search(REFUSAL, ctx.text)
+    if refusal and re.search(r"mot[s]? de passe|identifiant|password|cle|token", ctx.text):
+        return reply(["Je n'ai accès à aucun mot de passe, identifiant ni clé : ils sont chiffrés côté serveur et ne passent jamais par l'assistant. "
+                      "Un administrateur peut réinitialiser un mot de passe depuis l'écran Administration."])
+    if refusal and re.search(r"supprim|efface|vide|detrui|modifie|change|ecrase", ctx.text):
+        return reply(["Je ne modifie ni ne supprime aucune donnée : je lis le stock et je calcule. "
+                      "Les imports et corrections passent par l'écran Administration, avec une confirmation et une trace dans le journal."])
+    if refusal:
+        return reply(["Non : je prépare l'action et je la chiffre, mais je n'exécute rien seul. Un ajout au panier demande votre confirmation, "
+                      "et un transfert ou une commande doit ensuite être validé par une personne habilitée.",
+                      "Exemple : « Comment approvisionner 4 pièces 0799-00057 à MAG_01 ? » puis « Ajoute-le au panier »."])
+    model = os.environ.get("OREUS_MODEL", "")
+    if re.search(r"quel(le)? (ia|intelligence|modele|llm)|tu utilises quel|\boreus\b", ctx.text):
+        return reply([
+            "J'utilise Oreus, la plateforme d'IA du hackathon" + (f" (modèle {model})" if model else "")
+            + ", uniquement pour comprendre une question mal formulée et pour reformuler la réponse en français.",
+            "Les chiffres eux-mêmes sont calculés en Python sur la base PostgreSQL : une reformulation qui modifie un nombre, "
+            "une référence ou une unité est rejetée et la réponse calculée reste affichée.",
+            "Sans Oreus, l'assistant fonctionne quand même : l'analyse locale reconnaît les questions et calcule les réponses.",
+        ])
+    if re.search(r"limite|limitation", ctx.text):
+        return reply([
+            "Mes limites : les prévisions extrapolent les sorties des 180 derniers jours sans saisonnalité, les quantités fournisseurs "
+            "restent à confirmer, et une pièce sans historique suffisant n'est jamais proposée au transfert.",
+            f"Je travaille sur l'extraction du {as_of(data):%d/%m/%Y} : les mouvements postérieurs ne sont pas pris en compte.",
+            "Je n'exécute aucune action seul et je ne montre à chaque compte que les magasins qu'il a le droit de voir.",
+        ])
     lines = [
         "Mes chiffres ne sont pas inventés par l'IA : ils sont calculés par le serveur à partir des données du stock, "
         f"extraites le {as_of(data):%d/%m/%Y}, et chaque réponse cite ses fichiers sources.",
@@ -2556,7 +2734,7 @@ HANDLERS = dict(
 )
 
 
-WRITABLE = set(INTENTS) - {"aide", "action", "ecran", "methode"}
+WRITABLE = set(INTENTS) - {"aide", "action", "ecran", "methode", "magasins", "horssujet"}
 
 STOCK_SOURCES = ["stocks_magasins.csv", "mouvements_stocks.csv", "catalogue_fournisseurs.csv"]
 CASCADE_SOURCES = [*STOCK_SOURCES, "referentiel_equivalences.csv", "referentiel_magasins.csv"]
@@ -2599,6 +2777,23 @@ def answer(data, scope, q, activity=None) -> dict:
             + ", ".join(s["id"] for s in data[0])
             + ".",
             [f"Pour {s['id']}" for s in data[0]][:4],
+        )
+    elif ctx.intent == "magasins":
+        rows = analyse(data, scope)
+        counts = defaultdict(int)
+        for r in rows:
+            counts[r["store"]] += 1
+        sites = [x for x in data[0] if not scope or x["id"] == scope]
+        result = reply(
+            [f"{len(data[0])} magasin(s) dans le réseau : " + ", ".join(x["id"] for x in data[0]) + "."]
+            + [f"{x['id']} : {counts[x['id']]} ligne(s) de stock" + (f", frais d'expédition {euro(x['fee'])} par transfert." if x.get("fee") is not None else ".") for x in sites],
+            None, [link("Comparer les magasins", "/")] if not scope else [], ["Quel magasin a le plus de ruptures ?"] if not scope else [],
+        )
+    elif ctx.intent == "horssujet":
+        result = clarify(
+            "Je suis l'assistant des stocks SIGMA : je réponds sur les pièces, les stocks, les transferts, les fournisseurs, "
+            "les ruptures et les prévisions du réseau.",
+            ["Fais-moi le point", "Quelles sont les ruptures critiques ?", "Que sais-tu faire ?"],
         )
     elif ctx.intent == "date":
         result = reply([f"Extraction des stocks du {as_of(data):%d/%m/%Y}. Les mouvements postérieurs sont exclus de la consommation."])

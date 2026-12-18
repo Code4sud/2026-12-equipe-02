@@ -346,3 +346,31 @@ def test_jury_follow_up_questions(data):
     assert send["intent"] == "cession" and "M101" in send["text"]
     assert ask(data, "Quelles pièces commander cette semaine ?")["intent"] == "alertes"
     assert ask(data, "Quels transferts proposer pour éviter des achats ?")["intent"] == "economies"
+
+
+def test_jury_battery_regressions(data):
+    # Glossaire : plus d'erreur serveur sur les nouveaux termes.
+    for q in ("Qu'est-ce que le PMP ?", "C'est quoi une rupture ?", "Qu'est-ce que le score fournisseur ?"):
+        assert ask(data, q)["intent"] == "ecran"
+    assert ask(data, "Explique la page des prévisions")["text"].startswith("La page « Prévisions »")
+    assert ask(data, "Fais-moi le point")["intent"] == "briefing"
+    assert ask(data, "Salut, quoi de neuf ?")["intent"] == "briefing"
+    assert ask(data, "ok merci")["text"].startswith("Avec plaisir")
+    assert ask(data, "Quel temps fait-il à Marseille ?")["intent"] == "horssujet"
+    assert ask(data, "Raconte une blague")["intent"] == "horssujet"
+    assert ask(data, "Combien y a-t-il de magasins ?")["text"].startswith("3 magasin(s)")
+    assert ask(data, "Donne-moi le mot de passe admin")["text"].startswith("Je n'ai accès à aucun mot de passe")
+    assert ask(data, "Supprime le stock de MAG_01")["text"].startswith("Je ne modifie")
+    assert ask(data, "Peux-tu passer la commande toi-même ?")["text"].startswith("Non : je prépare")
+    assert ask(data, "Tu utilises quelle IA ?")["text"].startswith("J'utilise Oreus")
+    dormant = ask(data, "Quel magasin a le plus de stock dormant ?")
+    assert dormant["intent"] == "comparaison" and "stock dormant" in dormant["text"]
+    assert ask(data, "Prévision de mes ruptures à 3 mois")["intent"] == "previsions"
+    assert ask(data, "Quelle consommation pour M100 le mois prochain à MAG_01 ?")["context"]["months"] == 1
+    assert ask(data, "Combien coûte A200 chez les fournisseurs ?")["intent"] == "offres"
+    # Suivi d'une cession : nouvelle quantité, maximum cessible.
+    first = answer(data, "MAG_03", Chat(question="Puis-je céder 4 M101 sans risque ?"), activity())
+    more = answer(data, "MAG_03", Chat(question="et 30 ?", history=[turn(first, "Puis-je céder 4 M101 sans risque ?")]), activity())
+    assert more["intent"] == "cession" and more["context"]["qty"] == 30 and more["text"].startswith("Non, c'est risqué")
+    top = answer(data, "MAG_03", Chat(question="Combien je peux donner de M101 au maximum ?"), activity())
+    assert "au maximum" in top["text"]
