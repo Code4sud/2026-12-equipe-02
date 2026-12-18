@@ -86,6 +86,7 @@ def decide(oid: int, body: Decision, user=Depends(current)):
             raise HTTPException(404, "Commande introuvable")
         if row.state != "En attente":
             raise HTTPException(409, "Commande déjà traitée")
+        # Toutes les offres sont revérifiées dans la même transaction avant validation.
         if body.state == "Validée":
             conn.exec_driver_sql("LOCK TABLE stocks IN SHARE MODE")
             data = db.snapshot(conn)

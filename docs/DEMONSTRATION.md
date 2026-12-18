@@ -1,6 +1,6 @@
 # Démonstration du vendredi
 
-Prévoir huit minutes en direct sans diaporama puis cinq minutes de questions, conformément au [programme officiel](https://belugo.code4sud.fr/sujets/#sujet-2). Vérifier le briefing du vendredi à 9 h pour les éventuels ajustements. Les cas suivants sont propres à la démo synthétique. Le jury peut imposer d’autres références.
+Préparer une base de démonstration isolée et trois comptes magasin. Utiliser des profils de navigateur distincts pour le demandeur et le donneur. Les cas suivants sont propres à la démo synthétique. Le jury peut imposer d’autres références.
 
 | Temps | Manipulation et point à expliquer |
 |---|---|
@@ -10,14 +10,18 @@ Prévoir huit minutes en direct sans diaporama puis cinq minutes de questions, c
 | 4 à 5 min | Filtrer Alertes sur A300, MAG_01. Les 2,5 jours estimés ne couvrent pas les trois jours de livraison. |
 | 5 à 6 min | Ouvrir Stocks dormants. A400 à MAG_03 est sans sortie depuis 430 jours. Les 47 pièces disponibles au PMP de 14 € immobilisent 658 €. Montrer les destinations. |
 | 6 à 7 min | Montrer la prévision et la fiabilité. Expliquer pourquoi une série courte ne justifie pas une confiance élevée. |
-| 7 à 8 min | Revenir à la proposition de transfert, valider, ouvrir le journal. Aucune quantité ne change. Préparer l’assistant pour le début des questions. |
+| 7 à 8 min | Envoyer le panier. Montrer la réservation à la validation, puis préparer, expédier et confirmer la livraison. Ouvrir le journal. |
 
 **Question libre.** Essayer « Combien économiser pour 4 pièces M100 à MAG_01 ? ». Montrer la date, les sources et la soustraction. Indiquer clairement si la classification est locale. Vérifier le modèle autorisé avant de consommer un budget Oreus.
+
+## Variante exceptionnelle
+
+Sur un lot synthétique neuf, demander 13 A500 depuis MAG_01 à MAG_02. Montrer le dépassement du surplus de 12 unités et les deux confirmations. Une demande de 14 dépasse le disponible et reste bloquée. Depuis MAG_02, montrer le refus avec motif et contact, puis les détails reçus par MAG_01. Ne pas exécuter ce scénario sur les stocks officiels.
 
 ## Questions techniques à anticiper
 
 - **Pourquoi le résultat est-il reproductible ?** Les paramètres, les lignes de référence et les formules décident du classement. Le modèle sélectionne une intention. Une réponse hors liste n’atteint jamais l’interface.
 - **Comment éviter de déplacer une rupture ?** Vérifier l’excédent entier après sécurité. En cas de manque d’historique, refuser la cession. Le délai le plus court reste une hypothèse optimiste à confirmer avec le fournisseur.
-- **Que se passe-t-il si deux gestionnaires valident ?** Deux décisions peuvent être tracées. Il n’existe aucune réservation réelle. Un système d’exécution devrait verrouiller les lignes, réserver les quantités et rendre chaque opération idempotente.
+- **Deux validations simultanées** — Le serveur verrouille la demande et recontrôle son état. Une seule réservation est appliquée.
 - **Comment passer à vingt sites ?** Mesurer la mémoire et le temps de réponse. Préagréger les sorties par période en SQL, paginer côté serveur et mettre en cache les analyses par empreinte de lot et périmètre utilisateur.
 - **Quel risque pose un import partiel ?** Les rejets peuvent fausser les débits. Montrer la liste, réparer la source puis réimporter. Les lots précédents doivent être archivés localement pour pouvoir être restaurés.

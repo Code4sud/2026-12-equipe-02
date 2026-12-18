@@ -4,7 +4,9 @@ from math import floor
 
 
 def levels(physical, reserved, rate, lead):
+    # Les réservations restent physiquement présentes mais ne peuvent pas être cédées.
     available = physical - reserved
+    # Sans délai ou historique fiable, le donneur ne propose aucun excédent.
     safety = rate * lead * D("1.5") if lead is not None and rate is not None else None
     return dict(
         available=available,
@@ -18,6 +20,7 @@ def prediction(history, available):
     n = len(history)
     if not n:
         return dict(trend=None, forecasts=[], error=None)
+    # On extrapole les six dernières périodes complètes, ou moins si la série est courte.
     mean = sum(history[-6:]) / min(n, 6)
     errors = [abs(history[i] - sum(history[i - 6 : i]) / 6) for i in range(6, n)]
     error = round(sum(errors) / len(errors), 2) if errors else None

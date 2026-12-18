@@ -213,6 +213,7 @@ def line(site, part):
 
 
 def apply_stock(conn, row, action, snapshot=None):
+    """Réserver à la validation, débiter au départ et créditer seulement à réception."""
     donor = line(row.donor, row.part)
     qty = row.qty
     if action == "accepted":

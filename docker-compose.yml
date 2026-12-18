@@ -2,7 +2,7 @@ services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-local-stock}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Renseigner DB_PASSWORD dans le fichier local}
     volumes: [pg:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres"]
@@ -10,8 +10,8 @@ services:
   backend:
     build: backend
     environment:
-      DB_PASSWORD: ${DB_PASSWORD:-local-stock}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Atelier-demo-2026}
+      DB_PASSWORD: ${DB_PASSWORD:?Renseigner DB_PASSWORD dans le fichier local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Renseigner ADMIN_PASSWORD dans le fichier local}
       OREUS_BASE_URL: ${OREUS_BASE_URL:-}
       OREUS_API_KEY: ${OREUS_API_KEY:-}
       OREUS_MODEL: ${OREUS_MODEL:-}

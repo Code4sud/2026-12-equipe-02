@@ -1,5 +1,0 @@
-{
-  "title": "STOCK-IA · Maquette navigable",
-  "screens": ["index.html", "login.html", "accueil.html", "demande.html", "ruptures.html", "dormants.html", "previsions.html", "assistant.html", "validations.html"],
-  "notes": "Hackathon Code4Sud × Oreus · équipe 06 · sujet 2 : mutualiser les pièces détachées des garages (SGAMI Sud, ministère de l'Intérieur). Chiffres réels du projet repris tels quels. Navigation par barre latérale à gauche (survol du bord gauche ou burger sur mobile), thème clair unique."
-}

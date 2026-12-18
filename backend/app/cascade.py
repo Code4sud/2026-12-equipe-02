@@ -34,6 +34,7 @@ def rank(offers, parts, qty):
             rows.append(dict(**o, count=count, total=count * o["price"]))
     if not rows:
         return []
+    # Le minimum de commande est déjà inclus dans le coût comparé.
     cost = min(o["total"] for o in rows)
     lead = min(o["days"] for o in rows)
     for o in rows:
@@ -93,6 +94,7 @@ def solve(data, store, part, qty, vehicle="", scope=None):
             )
     local.sort(key=lambda r: (not r["sufficient"], r["part"] != part))
     transfers.sort(key=lambda r: (r["part"] != part, r["fee"], r["days"]))
+    # Une seule source doit couvrir le besoin. La dérogation reste hors classement.
     choice = (
         "Local"
         if local and local[0]["sufficient"]

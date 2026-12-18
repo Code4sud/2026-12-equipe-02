@@ -163,6 +163,7 @@ def calculate(data, kind, partner, part, q, *, allow_exception=False):
 
 def review_line(data, kind, partner, part, request, confirmation):
     item = calculate(data, kind, partner, part, request, allow_exception=True)
+    # La confirmation dépend du besoin cumulé et des niveaux observés chez le donneur.
     proof = item.get("quote", {})
     if proof.get("exceptional"):
         token = hashlib.sha256(

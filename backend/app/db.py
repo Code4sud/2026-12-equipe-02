@@ -13,7 +13,9 @@ engine = create_engine(
         host=os.getenv("PGHOST", "postgres"),
         port=int(os.getenv("PGPORT", "5432")),
         database="postgres",
-    )
+    ),
+    # Remplacer les connexions périmées après un redémarrage de PostgreSQL.
+    pool_pre_ping=True,
 )
 
 

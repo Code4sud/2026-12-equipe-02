@@ -1,7 +1,7 @@
 import { Guide, InventoryAdd } from "./stock/Guide";
 import { useMemo, useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Inventory, Row, num, euro } from "./api";
+import { Inventory, num, euro } from "./api";
 import { Badge } from "./Views";
 
 function references(data: Inventory) {
