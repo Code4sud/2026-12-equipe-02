@@ -46,6 +46,8 @@ INTENTS = (
     "vehicule",
     "message",
     "ecran",
+    "cession",
+    "methode",
 )
 PART_INTENTS = {
     "stock", "recherche", "offres", "referentiel", "historique", "previsions", "action", "pourquoi", "scenario",
@@ -75,6 +77,8 @@ LABELS = {
     "vehicule": "Par véhicule",
     "message": "Message rédigé",
     "ecran": "Aide à l'écran",
+    "cession": "Cession sans risque",
+    "methode": "Fiabilité et méthode",
     "inconnu": "Question non reconnue",
 }
 VOCABULARY = set(
@@ -83,7 +87,11 @@ VOCABULARY = set(
     historique sortie sorties transfert transferts commande commander disponible disponibles stock stocks
     surstock surstocks consommation economie economies economiser offre offres vehicule vehicules panier
     magasin magasins quantite piece pieces moins rapide delai briefing situation ajoute ajouter remplacer
-    reference references acheter achat immobilise solution trouver combien""".split()
+    reference references acheter achat immobilise solution trouver combien
+    recevoir reception arriver arrive livrer livraison envoyer envoie fournir ceder donner preter risque risques
+    suffisant suffisants suffisante suffisaient securite demande demandes demander demandee validation valider
+    accepter refuser proposer pourquoi quand semaine prochain prochaine reste restera tromper chiffres donnees
+    sources fiabilite confiance expedie expedition reserve reserver""".split()
 )
 SYNONYMS = {"amorto": "amortisseur", "amortos": "amortisseurs", "alterno": "alternateur", "batt": "batterie"}
 WORD_NUMBERS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "six": 6, "douze": 12}
@@ -367,6 +375,7 @@ class Context:
     page: str = ""
     ticket: int | None = None
     activity: object = None
+    requester: str = ""
 
 
 def normalize(question, data):
@@ -420,6 +429,24 @@ def local_intent(t):
     ):
         return "message"
     if re.search(
+        r"d'ou viennent (tes|vos|les|ces) (chiffres|donnees|calculs|resultats)|\b(ia|intelligence artificielle|chatbot|assistant|tu) "
+        r"(peu[tx]|pourrai[st]?)[- ](il |elle |tu )?(se |te |vous )?tromp|fiab\w* (de |des )?(tes|vos|l'ia|l'assistant|ia|reponses|chiffres|calculs|previsions)|"
+        r"(quelles?|tes|vos) sources|halluc|peut[- ]on (te |vous )?faire confiance",
+        t,
+    ):
+        return "methode"
+    if re.search(
+        r"sans (aucun |prendre de |courir de )?risques?|sans (me |nous |se )?(mettre|tomber|passer) (en |sous )|"
+        r"\b(mes|nos|mon|notre|son|leur) stocks? (est |sont |seront |serait |seraient )?(\w+ )?(suffis|assez)|"
+        r"\b(peux|puis|pourrais|pouvons|pourrions|peut|pourrait)[- ](je|nous|on|il)?\s*(la |les |en |lui |leur )*"
+        r"(fournir|ceder|donner|envoyer|preter|depanner|livrer)|"
+        r"\b(fournir|ceder|donner|envoyer|preter|livrer) (la |les |cette )?(piece|reference|quantite|demande)s? (demandee?s? )?(sans|par|a|au)\b|"
+        r"\b(piece|reference|demande)s? demandee?s? par\b|accepter (cette|la|sa) demande|\b(me|nous) (demande|reclame)\b|"
+        r"\bsi (j'|je |on |nous )(envoie|envoi|cede|donne|fournis|fournit|transfere|prete|livre)|quand (je|on|nous) (serai|serais|sera|serons) en rupture",
+        t,
+    ):
+        return "cession"
+    if re.search(
         r"^(et |mais )?pourquoi\b|\bexplique|\bjustifie|comment (as[- ]tu|tu as|avez[- ]vous|est[- ]ce) (choisi|decide|calcule)|"
         r"d'ou (vient|viennent)|sur quoi (te|vous) bases",
         t,
@@ -441,7 +468,9 @@ def local_intent(t):
     if re.search(
         r"ou en est|ou en sont|\bsuivi\b|statut (de|du|des)|mes (demandes|transferts|commandes)|"
         r"demandes? en (attente|cours)|transferts? en (attente|cours)|commandes? en (attente|cours)|"
-        r"(a|en attente de) (valider|traiter)|m'attend|qu'est[- ]ce qui attend|\b(transfert|demande|commande) (n ?°?|no |numero |#)\s*\d+",
+        r"(a|en attente de) (valider|traiter)|m'attend|attend\w* (ma|mon|notre|votre|une) (validation|reponse|decision|accord)|"
+        r"quand (vais|va|vont|allons|est[- ]ce que)[- ]?(je |on |nous |il |elle )?(\w+ )?(recevoir|arriver|etre livre)|ma (piece|commande|livraison) (arrive|est)|"
+        r"qu'est[- ]ce qui attend|\b(transfert|demande|commande) (n ?°?|no |numero |#)\s*\d+",
         t,
     ):
         return "suivi"
@@ -458,6 +487,10 @@ def local_intent(t):
         t,
     ):
         return "action"
+    if re.search(r"quel(le)?s? (pieces|references|articles) (dois[- ]je |faut[- ]il |doit[- ]on |a |)(commander|acheter|reapprovisionner|reassortir)|que (dois[- ]je|faut[- ]il|doit[- ]on) (commander|acheter)", t):
+        return "alertes"
+    if re.search(r"quels? transferts? (proposer|faire|possibles?|conseill|recommand)|opportunit|eviter (des |les )?achats", t):
+        return "economies"
     if re.search(r"surstock|sur-stock|trop de stock|excedent", t):
         return "surstocks"
     if re.search(r"dorm|immobil|sans sortie|ne (se )?(vend|sort)", t):
@@ -544,18 +577,18 @@ def find_stores(question, data):
 
 def find_qty(t, parts):
     units = r"(?:unites?|u\b|pieces?|exemplaires?|articles?|pcs?\b|x\b)"
-    m = re.search(rf"\b(\d{{1,6}})\s*{units}", t)
+    m = re.search(rf"\b(\d{{1,6}})(?![-_]\w)\s*{units}", t)
     for p in parts:
         m = m or re.search(rf"\b(\d{{1,6}})\s*(?:x\s*)?{re.escape(fold(p))}\b", t)
         m = m or re.search(rf"\b{re.escape(fold(p))}\s*x\s*(\d{{1,6}})\b", t)
     m = m or re.search(
-        r"\b(?:voulais|veux|voudrais|voulait|faut|faudrait|fallait|prenais|prends|commandais|demandais)\s+(\d{1,6})\b"
+        r"\b(?:voulais|veux|voudrais|voulait|faut|faudrait|fallait|prenais|prends|commandais|demandais)\s+(\d{1,6})\b(?![-_]\w)"
         r"(?!\s*(?:mois|jours?|j\b|semaines?|ans?|%|€|euros?))",
         t,
     )
     m = m or re.search(
         r"(?:quantite|qte|besoin de|il (?:me|nous) faut|commander|acheter|pour|de)\s*(?:de\s*)?"
-        r"(\d{1,6})\b(?!\s*(?:mois|jours?|j\b|semaines?|ans?|%|€|euros?|derniers))",
+        r"(\d{1,6})\b(?![-_]\w)(?!\s*(?:mois|jours?|j\b|semaines?|ans?|%|€|euros?|derniers))",
         t,
     )
     return int(m[1]) if m and 1 <= int(m[1]) <= 100000 else None
@@ -714,6 +747,10 @@ def resolve(data, scope, q, oreus):
         intent = "vehicule"
     if intent == "inconnu" and parts:
         intent = "recherche" if ctx.qty else "stock"
+    if not scope and re.search(r"quel(le)?s? (magasins?|sites?) (a|ont|est|sont|possede|compte)( le| la)? (plus|moins)|"
+                               r"(magasin|site) le plus (expose|critique|a risque|touche)|classement des magasins", t):
+        intent = "comparaison"
+        stores = [x["id"] for x in data[0]]
     if intent == "pourquoi" and last:
         ctx.topic = last.intent
     ctx.intent = intent
@@ -766,9 +803,18 @@ def resolve(data, scope, q, oreus):
         ctx.qty = q.qty
     vehicle = vehicle or (getattr(q, "vehicle", "") or "")
 
+    if intent == "cession":
+        # Le magasin cité est celui qui demande la pièce : le donneur est l'utilisateur
+        # (magasin) ou, pour le central, le magasin cité comme donneur.
+        asked = re.search(r"\b(?:par|pour|vers|a destination d[eu])\s+(?:le\s+|la\s+)?((?:magasin|mag)[\s_-]*\w+)", t)
+        named = find_stores(asked[1], data)[0] if asked else []
+        if not named and scope:
+            named = [s for s in stores if s != scope]
+        ctx.requester = named[0] if named else ""
+        stores = [s for s in stores if s != ctx.requester]
     if scope:
         if any(s != scope for s in stores):
-            explicit = find_stores(t_sites, data)[0]
+            explicit = [s for s in find_stores(t_sites, data)[0] if s != ctx.requester]
             if any(s != scope for s in explicit):
                 raise PermissionError("Magasin non autorisé")
         stores = [scope]
@@ -2272,6 +2318,125 @@ def do_tracking(data, scope, ctx):
     )
 
 
+def cession_check(data, scope, donor, part, qty, receiver="", reserved_already=False):
+    """Le donneur garde-t-il son stock de sécurité après avoir cédé qty × part ?"""
+    row = next((r for r in analyse(data, scope) if r["store"] == donor and r["part"] == part), None)
+    who = f" demandées par {receiver}" if receiver else ""
+    if not row:
+        return False, [f"{donor} n'a aucune ligne de stock pour {part} : impossible de fournir les {qty} pièce(s){who}."], None
+    avail, safety, spare = row["available"], row["safety"], row["spare"]
+    # Une demande déjà acceptée a réservé les pièces : le disponible les exclut déjà.
+    after = avail if reserved_already else avail - qty
+    calc = f"Disponible {donor} = {row['physical']} physique − {row['reserved']} réservé = {avail}."
+    if safety is None:
+        lines = [
+            f"Non conseillé : la sécurité de {donor} pour {part} est inconnue (historique de sorties ou délai fournisseur manquant). "
+            f"Par prudence, aucune quantité n'est considérée comme cessible.",
+            calc,
+            f"Après transfert : {after} disponible(s).",
+        ]
+        return False, lines, None
+    ok = after >= safety and after >= 0
+    rate, lead = row["rate"], row["lead"]
+    cover = after / max(D("0.01"), rate) if rate is not None and after > 0 else D(0)
+    if ok:
+        head = (f"Oui, {donor} peut fournir les {qty} × {part}{who} sans risque : il lui restera {after} disponible(s), "
+                f"au-dessus de son stock de sécurité de {fr(safety, 3)}.")
+    else:
+        head = (f"Non, c'est risqué : après les {qty} × {part}{who}, {donor} n'aurait plus que {after} disponible(s), "
+                f"sous son stock de sécurité de {fr(safety, 3)}. "
+                + (f"Il peut céder au plus {spare} pièce(s) sans risque." if spare and not reserved_already else "Aucune unité n'est cessible sans risque."))
+    lines = [
+        head,
+        calc,
+        f"Sécurité = {fr(rate, 6)} sortie/j × délai fournisseur {fr(lead)} j × 1,5 = {fr(safety, 3)}. "
+        f"Cessible sans risque = ⌊{avail} − {fr(safety, 3)}⌋ = {spare}.",
+        f"Après transfert : {after} disponible(s), soit environ {fr(cover, 1)} jour(s) de couverture pour un délai fournisseur de {fr(lead)} j.",
+    ]
+    graph = chart(f"{donor} · {part}", "pièces", [("Disponible aujourd'hui", avail), ("Après transfert", after), ("Stock de sécurité", safety)])
+    return ok, lines, graph
+
+
+def do_cession(data, scope, ctx):
+    """Peut-on fournir la pièce demandée par un autre magasin sans se mettre en risque ?"""
+    act = load_activity(ctx)
+    donors = {scope} if scope else set(ctx.stores)
+    requests = [
+        r for r in (act or {}).get("transfers", [])
+        if r["state"] in ("pending", "accepted", "preparing", "shipped")
+        and (not donors or r["donor"] in donors)
+        and (not ctx.requester or r["receiver"] == ctx.requester)
+        and (not ctx.parts or r["part"] in ctx.parts)
+        and (not ctx.ticket or r["id"] == ctx.ticket)
+    ]
+    requests.sort(key=lambda r: (r["state"] != "pending", -r["id"]))
+    listing = re.search(r"quel(le)?s? (pieces|references|articles)", ctx.text) and not ctx.requester and not ctx.parts
+    if requests and not listing:
+        r = requests[0]
+        reserved = r["state"] != "pending"
+        ok, lines, graph = cession_check(data, scope, r["donor"], r["part"], r["qty"], r["receiver"], reserved)
+        todo = [ACTION_LABELS.get(a, a) for a in r.get("actions", [])]
+        lines.append(
+            f"Demande n°{r['id']} · {r['qty']} × {name(data, r['part'])} · {r['donor']} → {r['receiver']} · "
+            f"{TRANSFER_STATES.get(r['state'], r['state'])}"
+            + (" (pièces déjà parties, le stock ci-dessous en tient compte)" if r["state"] == "shipped" else " (pièces déjà réservées)" if reserved else "")
+            + (f" · vous pouvez {', '.join(todo)}" if todo else "")
+            + "."
+        )
+        if r["state"] == "shipped":
+            lines.insert(0, lines.pop())
+        if len(requests) > 1:
+            lines.append(f"{len(requests) - 1} autre(s) demande(s) en cours : précisez le numéro pour les vérifier.")
+        ctx.store, ctx.part, ctx.qty = r["donor"], r["part"], r["qty"]
+        return reply(
+            lines,
+            graph,
+            [link(f"Ouvrir la demande n°{r['id']}", "/transferts", id=r["id"]), link("Boîte de réception", "/reception")],
+            [f"Où en est le transfert n°{r['id']} ?", f"Quelle est la couverture de {r['part']} à {r['donor']} ?"],
+        )
+    donor = scope or ctx.store
+    if ctx.part and donor:
+        qty = ctx.qty or 1
+        ok, lines, graph = cession_check(data, scope, donor, ctx.part, qty, ctx.requester)
+        return reply(lines, graph, [link("Transferts intermagasins", "/transferts")])
+    if donor and not ctx.requester:
+        rows = sorted((r for r in analyse(data, scope) if r["store"] == donor and r["spare"] > 0),
+                      key=lambda r: -r["spare"])
+        if rows:
+            lines = [f"{len(rows)} référence(s) de {donor} peuvent être cédées sans passer sous le stock de sécurité."]
+            lines += [f"{r['part']} ({name(data, r['part'])}) : {r['available']} disponible(s), sécurité {fr(r['safety'], 3)}, "
+                      f"jusqu'à {r['spare']} cessible(s)." for r in rows[:6]]
+            lines.append("Cessible = ⌊disponible − sécurité⌋, sécurité = sorties/j × délai fournisseur × 1,5.")
+            return reply(lines, chart(f"Cessible sans risque · {donor}", "pièces", [(r["part"], r["spare"]) for r in rows[:6]]),
+                         [link("Transferts intermagasins", "/transferts")],
+                         [f"Puis-je céder {min(rows[0]['spare'], 2)} {rows[0]['part']} sans risque ?"])
+    who = f" de {ctx.requester}" if ctx.requester else ""
+    mine = f" vers {scope}" if scope else ""
+    return clarify(
+        f"Aucune demande de transfert en cours{who}{mine}. Indiquez la référence et la quantité "
+        "pour vérifier si le stock peut la fournir sans passer sous le stock de sécurité.",
+        ["Où en sont mes demandes ?"],
+        [link("Boîte de réception", "/reception")],
+    )
+
+
+def do_method(data, scope, ctx):
+    """Origine des chiffres, contrôles et limites, pour répondre à « peut-on te faire confiance ? »."""
+    lines = [
+        "Mes chiffres ne sont pas inventés par l'IA : ils sont calculés par le serveur à partir des données du stock, "
+        f"extraites le {as_of(data):%d/%m/%Y}, et chaque réponse cite ses fichiers sources.",
+        "Les formules sont fixes et affichées dans « Détails et calculs » : disponible = physique − réservé, "
+        "sécurité = sorties/j × délai × 1,5, cessible = ⌊disponible − sécurité⌋, score fournisseur = prix 60 + délai 30 + disponibilité 10.",
+        "Oreus sert à comprendre une question mal formulée et à reformuler la réponse. Une reformulation qui change un chiffre, "
+        "une référence ou une unité est rejetée : la réponse calculée reste affichée.",
+        "Limites : les prévisions extrapolent les sorties des 180 derniers jours sans saisonnalité, les quantités fournisseurs restent "
+        "à confirmer, et une pièce sans historique suffisant n'est jamais proposée au transfert.",
+        "Aucune action n'est exécutée seule : un ajout au panier, un transfert ou une commande demande toujours une validation humaine.",
+    ]
+    return reply(lines, None, [],
+                 ["Pourquoi ce choix pour 4 M100 à MAG_01 ?", "Que veut dire stock de sécurité ?"])
+
+
 def do_savings(data, scope, ctx):
     """Achats évités par les transferts réceptionnés, en cours et possibles."""
     from .cascade import opportunities
@@ -2367,6 +2532,8 @@ def do_vehicle(data, scope, ctx):
 
 
 HANDLERS = dict(
+    methode=do_method,
+    cession=do_cession,
     message=do_message,
     ecran=do_screen,
     suivi=do_tracking,
@@ -2389,7 +2556,7 @@ HANDLERS = dict(
 )
 
 
-WRITABLE = set(INTENTS) - {"aide", "action", "ecran"}
+WRITABLE = set(INTENTS) - {"aide", "action", "ecran", "methode"}
 
 STOCK_SOURCES = ["stocks_magasins.csv", "mouvements_stocks.csv", "catalogue_fournisseurs.csv"]
 CASCADE_SOURCES = [*STOCK_SOURCES, "referentiel_equivalences.csv", "referentiel_magasins.csv"]
@@ -2410,6 +2577,8 @@ SOURCE_FILES = {
     "surstocks": STOCK_SOURCES,
     "briefing": CASCADE_SOURCES,
     "suivi": ["PostgreSQL · transferts et commandes"],
+    "cession": [*STOCK_SOURCES, "PostgreSQL · transferts et commandes"],
+    "methode": CASCADE_SOURCES,
     "economies": ["PostgreSQL · transferts et commandes"],
 }
 

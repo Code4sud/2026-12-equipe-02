@@ -311,3 +311,38 @@ def test_store_briefing_sees_incoming_transfers(data):
     brief = ask(data, "Briefing du jour", scope="MAG_01")
     assert "0 transfert" not in brief["text"] and "MAG_01" in brief["text"]
     assert all("MAG_02 /" not in l for l in brief["lines"])
+
+
+def test_cession_without_risk(data):
+    question = "pour la piece demander par le magasin 1 est ce que mes stock sont suffisaient pour que je puise la fournir sans risque de mon coté"
+    # Le magasin donneur cite le magasin demandeur : aucune erreur de droits.
+    mine = answer(data, "MAG_02", Chat(question=question), activity())
+    assert mine["intent"] == "cession" and mine["text"].startswith("Oui, MAG_02 peut fournir les 1 × A500 demandées par MAG_01")
+    assert any("Sécurité =" in line for line in mine["lines"]) and any("Demande n°2" in line for line in mine["lines"])
+    assert mine["links"][0]["to"] == "/transferts?id=2"
+    central = answer(data, None, Chat(question=question), activity())
+    assert central["intent"] == "cession" and "MAG_02" in central["text"]
+    # Sans demande en cours : vérification directe sur une référence et une quantité.
+    direct = answer(data, "MAG_03", Chat(question="Puis-je céder 30 M101 à MAG_01 sans risque ?"), activity())
+    assert direct["intent"] == "cession" and direct["text"].startswith("Non, c'est risqué")
+    none = answer(data, "MAG_03", Chat(question="Puis-je fournir la pièce demandée par MAG_02 sans risque ?"), activity())
+    assert none["intent"] == "cession" and none.get("clarify")
+
+
+def test_jury_follow_up_questions(data):
+    assert ask(data, "Quel fournisseur est le plus rapide pour A200 ?")["context"]["qty"] in (None, 1)
+    method = ask(data, "Est-ce que l'IA peut se tromper ?")
+    assert method["intent"] == "methode" and "pas inventés" in method["text"]
+    assert ask(data, "D'où viennent tes chiffres ?")["intent"] == "methode"
+    ranking = ask(data, "Quel magasin a le plus de ruptures ?")
+    assert ranking["intent"] == "comparaison" and ranking["table"]["columns"] == ["", "MAG_01", "MAG_02", "MAG_03"]
+    assert answer(data, "MAG_02", Chat(question="Quelles demandes attendent ma validation ?"), activity())["intent"] == "suivi"
+    assert answer(data, "MAG_01", Chat(question="Quand vais-je recevoir ma pièce ?"), activity())["intent"] == "suivi"
+    accept = answer(data, "MAG_02", Chat(question="Est-ce que je peux accepter la demande de MAG_01 ?"), activity())
+    assert accept["intent"] == "cession" and accept["text"].startswith("Oui, MAG_02")
+    spare = answer(data, "MAG_03", Chat(question="Quelles pièces je peux céder sans risque ?"), activity())
+    assert spare["intent"] == "cession" and "peuvent être cédées" in spare["text"]
+    send = answer(data, "MAG_03", Chat(question="Combien de stock me reste-t-il si j'envoie 4 pièces M101 ?"), activity())
+    assert send["intent"] == "cession" and "M101" in send["text"]
+    assert ask(data, "Quelles pièces commander cette semaine ?")["intent"] == "alertes"
+    assert ask(data, "Quels transferts proposer pour éviter des achats ?")["intent"] == "economies"
