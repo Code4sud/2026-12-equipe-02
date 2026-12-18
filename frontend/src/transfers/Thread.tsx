@@ -58,13 +58,21 @@ export function Thread({ item: t }: { item: Transfer }) {
       {offer && (
         <div className="verdict">
           En attente du demandeur · {offer.qty} × {offer.part}
+          {offer.exceptional && (
+            <span className="exception">
+              Demande exceptionnelle · Cette quantité peut affecter le stock de
+              sécurité du magasin fournisseur.
+            </span>
+          )}
           {t.side === "receiver" && (
             <div className="flex flex-wrap gap-2 mt-2">
               <button
                 disabled={busy}
                 onClick={() =>
                   confirm(
-                    "Confirmer cette quantité ? Le donneur devra encore accepter la demande.",
+                    offer.exceptional
+                      ? "Confirmer cette quantité exceptionnelle et son risque pour le stock de sécurité ? Le donneur devra encore justifier son accord."
+                      : "Confirmer cette quantité ? Le donneur devra encore accepter la demande.",
                   ) && send("confirm")
                 }
               >
@@ -100,7 +108,7 @@ export function Thread({ item: t }: { item: Transfer }) {
                 [
                   ["reply", "Répondre au magasin"],
                   ["question", "Demander des précisions"],
-                  ["offer", "Proposer une alternative"],
+                  ["offer", "Proposer une autre quantité"],
                 ] as const
               ).map(([v, label]) =>
                 v === "offer" &&

@@ -1,6 +1,6 @@
 from collections import defaultdict
 from decimal import Decimal as D
-from math import floor
+from math import ceil, floor
 
 
 def levels(physical, reserved, rate, lead):
@@ -10,17 +10,17 @@ def levels(physical, reserved, rate, lead):
         available=available,
         safety=safety,
         spare=max(0, floor(available - safety)) if safety is not None else 0,
-        cover=round(available / rate, 1) if rate else None,
+        cover=available / max(D("0.01"), rate) if rate is not None else None,
     )
 
 
-def prediction(history, available):
+def prediction(history, available, rate=None):
     n = len(history)
     if not n:
         return dict(trend=None, forecasts=[], error=None)
-    mean = sum(history[-6:]) / min(n, 6)
+    mean = float(rate * 30) if rate is not None else sum(history[-6:]) / min(n, 6)
     errors = [abs(history[i] - sum(history[i - 6 : i]) / 6) for i in range(6, n)]
-    error = round(sum(errors) / len(errors), 2) if errors else None
+    error = sum(errors) / len(errors) if errors else None
     forecasts = []
     for h in (1, 3, 6):
         grade = "faible"
@@ -32,7 +32,7 @@ def prediction(history, available):
         forecasts.append(
             dict(
                 month=h,
-                qty=round(mean * h, 1),
+                qty=mean * h,
                 confidence=grade,
                 risk=mean * h > available,
             )
@@ -44,7 +44,8 @@ def analyse(data, scope=None):
     stores, stocks, links, offers, moves = data
     flows = defaultdict(list)
     leads = {}
-    active = defaultdict(set)
+    active = defaultdict(list)
+    fees = {s["id"]: s["fee"] for s in stores}
     for o in offers:
         if o["status"] in ("EN_STOCK", "STOCK_FAIBLE"):
             p = o["part"]
@@ -72,13 +73,13 @@ def analyse(data, scope=None):
             if span >= 30
             else None
         )
-        if rate:
-            active[p].add(s)
         r.update(levels(r["physical"], r["reserved"], rate, lead))
         a = r["available"]
         c = r["cover"]
-        dormant = next((k for k in (24, 12, 6) if gap >= 30 * k and a > 0), 0)
-        locked = a * r["price"] if dormant or c and c > 540 else D(0)
+        dormant = next(
+            (k for k in (24, 12, 6) if outputs and gap >= 30 * k and a > 0), 0
+        )
+        locked = a * r["price"] if dormant or rate and c and c > 540 else D(0)
         alerts = []
 
         def warn(level, reason, action):
@@ -86,7 +87,7 @@ def analyse(data, scope=None):
 
         if not a:
             warn("Critique", "Rupture", "Chercher un équivalent")
-        elif lead != None and rate and a < rate * lead:
+        elif lead is not None and c is not None and c < lead:
             warn("Critique", "Couverture inférieure au délai", "Transfert urgent")
         if a < r["minimum"]:
             warn("Élevée", "Sous le seuil", "Réapprovisionner")
@@ -94,9 +95,9 @@ def analyse(data, scope=None):
             warn("Élevée", "Sécurité insuffisante", "Comparer les offres")
         if len(history) >= 4 and history[0] * 2 > sum(history[1:4]):
             warn("Élevée", "Hausse supérieure à 50 %", "Vérifier les sorties")
-        if dormant or c and c > 540:
+        if dormant or rate and c and c > 540:
             warn("Modérée", "Immobilisation", "Redistribuer")
-        elif c and c > 180:
+        elif rate and c and c > 180:
             warn("Modérée", "Surstock", "Suspendre les achats")
         if span < 30 or lead is None:
             warn("Modérée", "Historique ou délai insuffisant", "Compléter les données")
@@ -111,9 +112,44 @@ def analyse(data, scope=None):
             locked=locked,
             alerts=alerts,
             status=alerts[0]["level"] if alerts else "Stable",
-            **prediction(history, a),
+            **prediction(history if outputs else [], a, rate),
+            partial=sum(
+                q for age, q in outputs if len(history) * 30 <= age < min(span, 180)
+            ),
         )
+        if rate:
+            active[p].append(r)
         result.append(r)
     for r in result:
-        r["targets"] = sorted(active[r["part"]] - {r["store"]}) if not scope else []
+        r["targets"] = []
+        if scope or not r["spare"] or r["store"] not in fees:
+            continue
+        r["redistribution"] = []
+        for target in active[r["part"]]:
+            if target["store"] == r["store"]:
+                continue
+            # Exact reference only. Limit shipment to expected net demand in 30 days.
+            from .cascade import compatible, rank
+
+            qty = min(r["spare"], ceil(target["rate"] * 30) - target["available"])
+            if qty <= 0:
+                continue
+            options = rank(offers, compatible(links, r["part"], ""), qty)
+            fee = fees[r["store"]]
+            if not options or options[0]["total"] <= fee:
+                continue
+            r["targets"].append(target["store"])
+            r["redistribution"].append(
+                dict(
+                    store=target["store"],
+                    qty=qty,
+                    rate=target["rate"],
+                    cover=target["cover"],
+                    available=target["available"],
+                    fee=fee,
+                    supplier=options[0]["supplier"],
+                    total=options[0]["total"],
+                    saving=options[0]["total"] - fee,
+                )
+            )
     return [r for r in result if not scope or r["store"] == scope]

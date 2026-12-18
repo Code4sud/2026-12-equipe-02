@@ -9,6 +9,8 @@ type Option = {
   available: number;
   spare: number;
   eligible: boolean;
+  exceptional: boolean;
+  safety: number | null;
 };
 type Result = { sites: string[]; options: Option[][] };
 const empty = { part: "", qty: 1, vehicle: "" };
@@ -48,6 +50,7 @@ function Form({ data, close }: { data: Inventory; close: () => void }) {
     [result, set] = useState<Result>(),
     [selected, pick] = useState<string[]>([]),
     [error, fail] = useState(""),
+    [ack, acknowledge] = useState(false),
     [busy, wait] = useState(false),
     [info, update] = useState({
       priority: "Normale",
@@ -69,7 +72,12 @@ function Form({ data, close }: { data: Inventory; close: () => void }) {
     };
   }, [store]);
   const body = { store, donor, pieces, ...info, desired: info.desired || null };
+  const exceptions = selected.filter((part, i) =>
+    result?.options[i].some((o) => o.part === part && o.exceptional),
+  );
+  const needsConsent = exceptions.length > 0;
   async function submit() {
+    if (busy || (result && (!valid || (needsConsent && !ack)))) return;
     wait(true);
     fail("");
     try {
@@ -81,11 +89,18 @@ function Form({ data, close }: { data: Inventory; close: () => void }) {
             (arr, i) =>
               arr.find((x) => x.eligible && x.part === pieces[i].part)?.part ||
               arr.find((x) => x.eligible)?.part ||
+              arr.find((x) => x.exceptional && x.part === pieces[i].part)
+                ?.part ||
+              arr.find((x) => x.exceptional)?.part ||
               "",
           ),
         );
       } else {
-        const id = await api<number>("transfers", { ...body, selected });
+        const id = await api<number>("transfers", {
+          ...body,
+          selected,
+          exceptions,
+        });
         reloadActivity();
         close();
         navigate("/reception?id=" + id, { state: { sent: donor } });
@@ -276,23 +291,39 @@ function Form({ data, close }: { data: Inventory; close: () => void }) {
                     <input
                       type="radio"
                       name={"option" + i}
-                      disabled={!o.eligible}
+                      disabled={!o.eligible && !o.exceptional}
                       checked={selected[i] === o.part}
-                      onChange={() =>
-                        pick(selected.map((v, j) => (j === i ? o.part : v)))
-                      }
+                      onChange={() => {
+                        acknowledge(false);
+                        pick(selected.map((v, j) => (j === i ? o.part : v)));
+                      }}
                     />
-                    {o.part} · {o.label} · {o.available} disponibles · {o.spare}{" "}
-                    transférables{" "}
-                    {o.eligible
-                      ? " · reste " + (o.available - pieces[i].qty)
-                      : " · non éligible"}
+                    <span>
+                      {o.part} · {o.label}
+                      <br />
+                      {o.available} disponible{o.available === 1 ? "" : "s"} ·{" "}
+                      {o.spare} transférable
+                      {o.spare > 1 ? "s recommandés" : " recommandé"} ·{" "}
+                      {o.exceptional ? (
+                        <strong className="text-orange-800">
+                          Validation exceptionnelle requise
+                        </strong>
+                      ) : o.eligible ? (
+                        "Éligible"
+                      ) : (
+                        "Non éligible · " +
+                        (o.available < pieces[i].qty
+                          ? "disponible insuffisant"
+                          : "transfert non autorisé")
+                      )}
+                      {o.safety == null && " · Seuil de sécurité inconnu"}
+                    </span>
                   </label>
                 ))}
-                {!arr.some((x) => x.eligible) && (
+                {!arr.some((x) => x.eligible || x.exceptional) && (
                   <p role="alert">
-                    Aucune solution autorisée. Vérifiez le stock local, la
-                    compatibilité et le seuil du donneur.
+                    Aucune référence compatible ne couvre la quantité demandée
+                    après réservations.
                   </p>
                 )}
               </div>
@@ -302,16 +333,42 @@ function Form({ data, close }: { data: Inventory; close: () => void }) {
                 Choisissez une solution par ligne et regroupez les doublons.
               </p>
             )}
+            {needsConsent && (
+              <div className="exception">
+                <strong>
+                  Demande exceptionnelle · {exceptions.join(", ")}
+                </strong>
+                <p>
+                  Cette demande dépasse le stock transférable recommandé. Le
+                  responsable du magasin fournisseur devra examiner et valider
+                  exceptionnellement cette demande.
+                </p>
+                <label className="choiceLine">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={ack}
+                    onChange={(e) => acknowledge(e.target.checked)}
+                  />
+                  Je comprends que cette demande peut affecter le stock de
+                  sécurité du magasin fournisseur.
+                </label>
+              </div>
+            )}
             <p>Aucune réservation avant acceptation.</p>
           </>
         )}
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap gap-2 mt-4">
-          <button disabled={busy || (!!result && !valid)}>
+          <button
+            disabled={busy || (!!result && (!valid || (needsConsent && !ack)))}
+          >
             {busy
               ? "Traitement…"
               : result
-                ? "Envoyer la demande"
+                ? needsConsent
+                  ? "Envoyer la demande exceptionnelle"
+                  : "Envoyer la demande"
                 : "Vérifier la demande"}
           </button>
           {result && (
@@ -319,6 +376,7 @@ function Form({ data, close }: { data: Inventory; close: () => void }) {
               className="secondary"
               type="button"
               onClick={() => {
+                acknowledge(false);
                 set(undefined);
                 fail("");
               }}

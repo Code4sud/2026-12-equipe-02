@@ -1,0 +1,4 @@
+Magasin | Identifiant de connexion | Statut
+MAG_01 | responsable01 | Actif
+MAG_02 | responsable02 | Actif
+MAG_03 | responsable03 | Actif

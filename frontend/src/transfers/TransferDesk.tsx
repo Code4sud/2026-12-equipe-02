@@ -195,18 +195,16 @@ export function Ticket({
         >
           {t.quote.exceptional && a === "accepted"
             ? "Accepter exceptionnellement"
-            : t.quote.exceptional && a === "rejected"
-              ? "Refuser la demande"
-              : inbox
-                ? {
-                    accepted: "Valider",
-                    rejected: "Refuser",
-                    received: "Réception OK",
-                    preparing: "Préparer",
-                    shipped: "Expédier",
-                    cancelled: "Annuler",
-                  }[a]
-                : verbs[a]}
+            : inbox
+              ? {
+                  accepted: "Accepter",
+                  rejected: "Refuser",
+                  received: "Confirmer la livraison",
+                  preparing: "Préparer",
+                  shipped: "Expédier",
+                  cancelled: "Annuler",
+                }[a]
+              : verbs[a]}
         </button>
       ))}
     </div>
@@ -405,8 +403,8 @@ export function Ticket({
             <p>{effects[action]}</p>
             {exceptional && (
               <label className="exception">
-                <input type="checkbox" required /> Je confirme le dépassement du
-                stock de sécurité et le risque de rupture.
+                <input type="checkbox" required /> Je confirme avoir vérifié le
+                risque de rupture et j’autorise cette exception.
               </label>
             )}
             {version !== t.version && (

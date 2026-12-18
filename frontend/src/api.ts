@@ -17,6 +17,18 @@ export type Row = {
   status: string;
   day: string;
   history: number[];
+  partial?: number;
+  redistribution?: {
+    store: string;
+    qty: number;
+    rate: number;
+    cover: number;
+    available: number;
+    fee: number;
+    total: number;
+    supplier: string;
+    saving: number;
+  }[];
   alerts: Alert[];
   locked: number;
   targets: string[];

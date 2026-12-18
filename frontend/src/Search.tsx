@@ -1,5 +1,6 @@
 import { AddButton } from "./purchasing/Cart";
 import { RequestButton } from "./transfers/TransferDesk";
+import { Donors, donorStock } from "./stock/Guide";
 import { PurchaseButton } from "./purchasing/Purchasing";
 import { Link } from "react-router-dom";
 import { useState, useRef, useEffect } from "react";
@@ -11,6 +12,7 @@ export type Message = {
   intent?: string;
   status?: string;
   solution?: Solution;
+  network?: Awaited<ReturnType<typeof donorStock>>;
   rows?: Row[];
 };
 export function Result({
@@ -69,50 +71,63 @@ export function Result({
             </p>
           ))}
           {!s.local.length && "Aucun stock compatible"}
-          <h3>02 · Transferts sans rupture estimée</h3>
-          {s.transfers.map((r) => (
-            <div className="offer" key={r.part + r.store}>
-              <b>
-                {r.store} · {r.part}
-              </b>{" "}
-              {r.spare != null && (
-                <>
-                  {" "}
-                  · {r.available} − ({num(r.rate)} × {r.lead} j × 1,5) →{" "}
-                  {r.spare} cessibles
-                </>
-              )}{" "}
-              · {euro(r.fee)} / {r.days} j ·{" "}
-              <b className="text-teal-700">Achat évité net {euro(r.saving)}</b>
-              {s.revision && s.choice === "Transfert" && (
-                <>
-                  {" "}
-                  <AddButton
-                    query={m.query}
-                    revision={s.revision}
-                    partner={r.store}
-                    part={r.part}
-                    kind="transfer"
-                  />
-                  <details>
-                    <summary>Demande rapide · une seule ligne</summary>
-                    <RequestButton option={r} query={m.query} solution={s} />
-                  </details>
-                </>
-              )}
-            </div>
-          ))}
-          {!s.transfers.length &&
-            "Aucun donneur couvrant la demande avec sécurité connue."}
+          <h3>02 · Autres magasins</h3>
+          {m.network ? (
+            <Donors solution={s} query={m.query} network={m.network} />
+          ) : (
+            <>
+              {s.transfers.map((r) => (
+                <div className="offer" key={r.part + r.store}>
+                  <b>
+                    {r.store} · {r.part}
+                  </b>{" "}
+                  {r.spare != null && (
+                    <>
+                      {" "}
+                      · {r.available} − ({num(r.rate)} × {r.lead} j × 1,5) →{" "}
+                      {r.spare} cessibles
+                    </>
+                  )}{" "}
+                  · {euro(r.fee)} / {r.days} j ·{" "}
+                  <b className="text-teal-700">
+                    Achat évité net {euro(r.saving)}
+                  </b>
+                  {s.revision && s.choice === "Transfert" && (
+                    <>
+                      {" "}
+                      <AddButton
+                        query={m.query}
+                        revision={s.revision}
+                        partner={r.store}
+                        part={r.part}
+                        kind="transfer"
+                      />
+                      <details>
+                        <summary>Demande rapide · une seule ligne</summary>
+                        <RequestButton
+                          option={r}
+                          query={m.query}
+                          solution={s}
+                        />
+                      </details>
+                    </>
+                  )}
+                </div>
+              ))}
+              {!s.transfers.length &&
+                "Aucun donneur couvrant la demande avec sécurité connue."}
+            </>
+          )}
           <h3>03 · Offres fournisseurs</h3>
           <p>
-            Prix total sur 60 + délai sur 30 + disponibilité sur 10. Quantité à
-            confirmer auprès du fournisseur.
+            Prix · 60 × coût minimal / coût HT. Délai · 30 × (1 + délai minimal)
+            / (1 + délai). Disponibilité · 10 en stock, 5 si faible, 0 sur
+            commande. Quantité à confirmer auprès du fournisseur.
           </p>
-          {s.suppliers.map((o) => (
+          {s.suppliers.map((o, index) => (
             <div key={o.supplier + o.part} className="py-3 border-t">
               <b>
-                {o.supplier} · {o.part} · {euro(o.total)} HT
+                #{index + 1} {o.supplier} · {o.part} · {euro(o.total)} HT
               </b>{" "}
               ({o.count} × {euro(o.price)}, minimum {o.minimum}) · {o.days} j ·{" "}
               {o.status
@@ -289,8 +304,9 @@ export function Search({ data, chat }: { data: Inventory; chat: boolean }) {
             </Link>
             <h2>Comparer les solutions</h2>
             <p>
-              Indiquez la quantité souhaitée puis comparez les offres. Pour
-              commander, choisissez un fournisseur au niveau 3.
+              Choisissez une quantité et comparez les offres. Ajoutez les pièces
+              au panier intermagasins au niveau 2 ou choisissez un fournisseur
+              au niveau 3.
             </p>
           </>
         )}
@@ -316,9 +332,22 @@ export function Search({ data, chat }: { data: Inventory; chat: boolean }) {
             wait(true);
             set("");
             try {
+              const matches = data.catalog.filter(
+                ([, label]) =>
+                  label.toLowerCase() === query.part.trim().toLowerCase(),
+              );
+              if (
+                !chat &&
+                matches.length === 1 &&
+                !data.catalog.some(([part]) => part === query.part)
+              )
+                query.part = matches[0][0];
               const result = chat
                 ? await api<Message>("assistant", { ...query, question })
-                : { solution: await api<Solution>("search", query) };
+                : await Promise.all([
+                    api<Solution>("search", query),
+                    donorStock(query),
+                  ]).then(([solution, network]) => ({ solution, network }));
               if (ticket !== generation.current) return;
               show([
                 { question: chat ? question : "Demande", query, ...result },

@@ -704,3 +704,197 @@ def test_no_active_stores(client):
         "/api/admin/sites", json=dict(action="enable", target=sites[0], reauth=password)
     ).is_success
     assert client.get("/api/inventory").json()["stores"] == [sites[0]]
+
+
+@pytest.mark.parametrize("src,dst", list(itertools.permutations(sites, 2)))
+def test_manual_cart_with_local_and_unknown_threshold(client, src, dst):
+    from app.tables import moves
+
+    c = client
+    with db.engine.begin() as conn:
+        conn.execute(
+            update(stocks)
+            .where(stocks.c.part.in_(["A500", "A300"]))
+            .values(physical=12, reserved=2)
+        )
+        conn.execute(moves.delete().where(moves.c.store == src, moves.c.part == "A500"))
+    login(c, dst)
+    for part in ["A300", "A500"]:
+        q = dict(store=dst, part=part, qty=3)
+        s = c.post("/api/search", json=q).json()
+        assert s["choice"] == "Local"
+        option = c.post(
+            "/api/transfers/availability", json=dict(store=dst, donor=src, pieces=[q])
+        ).json()["options"][0][0]
+        body = dict(
+            part=part,
+            partner=src,
+            kind="transfer",
+            request=dict(q, revision=s["revision"]),
+        )
+        result = c.post("/api/drafts", json=body).json()
+        if part == "A500":
+            assert (
+                option["exceptional"]
+                and not option["eligible"]
+                and option["safety"] is None
+            )
+            assert result["preview"]["safety"] is None
+            result = c.post(
+                "/api/drafts", json=dict(body, confirmation=result["confirmation"])
+            ).json()
+        else:
+            assert option["eligible"] and not option["exceptional"]
+        assert result["partner"] == src
+    draft = c.get("/api/drafts").json()[0]
+    assert len(draft["lines"]) == 2
+    assert edit(c, draft, part="A500", qty=11).status_code == 409
+    draft = edit(c, draft, reason="Réassort préventif").json()
+    assert edit(c, draft, True).status_code == 409
+    oid = edit(c, draft, True, exceptional=True).json()["id"]
+    login(c, src)
+    assert "t" + str(oid) in c.get("/api/inbox").json()
+    assert c.get("/api/transfers").json()[0]["state"] == "pending"
+    url = f"/api/transfers/{oid}/actions?version=1"
+    decision = dict(action="accepted", exceptional=True)
+    assert c.post(url, json=decision).status_code == 422
+    assert c.post(url, json=dict(decision, reason="Inventaire vérifié")).is_success
+    assert levels(c) == (12, 5)
+    assert act(c, oid, "preparing").is_success
+    assert act(c, oid, "shipped").is_success
+    assert act(c, oid, "shipped").status_code == 409
+    assert levels(c) == (9, 2)
+    login(c, dst)
+    assert levels(c) == (12, 2)
+    assert act(c, oid, "received").is_success
+    assert act(c, oid, "received").status_code == 409
+    assert levels(c) == (15, 2)
+    assert c.get("/api/transfers").json()[0]["state"] == "received"
+
+
+def test_direct_exception_requires_confirmation(client):
+    c = client
+    login(c, sites[0])
+    body = dict(
+        store=sites[0],
+        donor=sites[1],
+        pieces=[dict(part="A500", qty=13)],
+        reason="Urgent",
+        priority="Haute",
+        selected=["A500"],
+    )
+    assert c.post("/api/transfers", json=body).status_code == 409
+    assert c.post("/api/transfers", json=dict(body, exceptions=["A500"])).is_success
+    login(c, sites[1])
+    assert c.get("/api/transfers").json()[0]["quote"]["exceptional"]
+
+
+@pytest.mark.parametrize(
+    "available,spare,qty,expected",
+    [
+        (2, 0, 1, "exceptional"),
+        (2, 0, 2, "exceptional"),
+        (2, 0, 3, "blocked"),
+        (10, 5, 3, "eligible"),
+        (10, 5, 7, "exceptional"),
+        (10, 5, 11, "blocked"),
+        (0, 0, 1, "blocked"),
+    ],
+)
+def test_review_thresholds(client, available, spare, qty, expected):
+    from datetime import timedelta
+
+    from app.tables import moves
+
+    c = client
+    src, dst = sites[:2]
+    with db.engine.begin() as conn:
+        day = conn.scalar(
+            update(stocks)
+            .where(stocks.c.store == src, stocks.c.part == "A500")
+            .values(physical=available + 1, reserved=1)
+            .returning(stocks.c.day)
+        )
+        conn.execute(moves.delete().where(moves.c.store == src, moves.c.part == "A500"))
+        conn.execute(
+            moves.insert().values(
+                id="sample",
+                store=src,
+                part="A500",
+                kind="SORTIE",
+                qty=180,
+                day=day - timedelta(days=179),
+            )
+        )
+    login(c, dst)
+    body = dict(
+        store=dst,
+        donor=src,
+        pieces=[dict(part="A500", qty=qty)],
+        selected=["A500"],
+        priority="Normale",
+        reason="Atelier",
+    )
+    option = c.post("/api/transfers/availability", json=body).json()["options"][0][0]
+    assert (option["available"], option["spare"]) == (available, spare)
+    for status in ("eligible", "exceptional"):
+        assert option[status] == (expected == status)
+    response = c.post("/api/transfers", json=body)
+    if expected != "eligible":
+        assert response.status_code == 409
+        response = c.post("/api/transfers", json=dict(body, exceptions=["A500"]))
+    if expected == "blocked":
+        assert response.status_code == 409
+        return
+    assert response.is_success
+    login(c, src)
+    assert levels(c) == (available + 1, 1)
+    assert "t" + str(response.json()) in c.get("/api/inbox").json()
+
+
+def test_exceptional_counter_offer(client):
+    from app.tables import moves
+
+    c = client
+    src, dst = sites[:2]
+    match = (stocks.c.store == src) & (stocks.c.part == "A500")
+    with db.engine.begin() as conn:
+        conn.execute(update(stocks).where(match).values(physical=3, reserved=1))
+        conn.execute(moves.delete().where(moves.c.store == src, moves.c.part == "A500"))
+    login(c, dst)
+    body = dict(
+        store=dst,
+        donor=src,
+        pieces=[dict(part="A500", qty=2)],
+        selected=["A500"],
+        exceptions=["A500"],
+        priority="Normale",
+        reason="Atelier",
+    )
+    duplicate = dict(body, pieces=body["pieces"] * 2, selected=body["selected"] * 2)
+    assert c.post("/api/transfers", json=duplicate).status_code == 422
+    oid = c.post("/api/transfers", json=body).json()
+    login(c, src)
+    path = f"/api/transfers/{oid}/messages"
+    offer = dict(kind="offer", version=1, text="Une unité", part="A500", qty=1)
+    assert c.post(path, json=dict(offer, qty=3)).status_code == 409
+    assert c.post(path, json=offer).is_success
+    assert levels(c) == (3, 1)
+    login(c, dst)
+    assert c.get("/api/transfers").json()[0]["proposal"]["exceptional"]
+    confirm = dict(kind="confirm", version=2)
+    with db.engine.begin() as conn:
+        conn.execute(update(stocks).where(match).values(reserved=3))
+    assert c.post(path, json=confirm).status_code == 409
+    with db.engine.begin() as conn:
+        conn.execute(update(stocks).where(match).values(reserved=1))
+    assert c.post(path, json=confirm).is_success
+    login(c, src)
+    assert levels(c) == (3, 1)
+    decision = f"/api/transfers/{oid}/actions?version=3"
+    assert c.post(decision, json=dict(action="accepted")).status_code == 422
+    assert c.post(
+        decision,
+        json=dict(action="accepted", exceptional=True, reason="Réassort prévu"),
+    ).is_success
+    assert levels(c) == (3, 2)

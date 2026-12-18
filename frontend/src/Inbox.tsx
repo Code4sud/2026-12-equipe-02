@@ -322,12 +322,16 @@ export function Inbox({
                     : "pending");
             const badge = {
               pending: "En attente",
-              accepted: "Validée",
+              accepted:
+                t?.side === "receiver" ? "En attente de livraison" : "Validée",
               rejected: "Refusée",
               cancelled: "Annulée",
               shipped: "Expédiée",
               received: "Reçue",
-              preparing: "En préparation",
+              preparing:
+                t?.side === "receiver"
+                  ? "En attente de livraison"
+                  : "En préparation",
             }[state];
             const row = (controls?: ReactNode, details?: ReactNode) => (
               <tbody className={events.length ? "hasUnread" : ""}>
@@ -345,11 +349,19 @@ export function Inbox({
                   <td>#{doc.id}</td>
                   <td>
                     {t ? "Transfert" : "Commande"}
-                    {t?.quote.exceptional && (
+                    {t && (t.quote.exceptional || t.state === "pending") && (
                       <>
-                        <span className="exception">
-                          Demande exceptionnelle — Stock de sécurité impacté
-                        </span>
+                        {t.quote.exceptional && (
+                          <span className="exception">
+                            Demande exceptionnelle ·{" "}
+                            {doc.lines.some(
+                              (x) =>
+                                x.quote?.exceptional && x.quote.safety == null,
+                            )
+                              ? "Seuil inconnu"
+                              : "Stock de sécurité impacté"}
+                          </span>
+                        )}
                         <button
                           className="recorded"
                           onClick={() => expand(open ? "" : key)}

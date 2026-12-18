@@ -116,7 +116,7 @@ def calculate(data, kind, partner, part, q, *, allow_exception=False):
             (r for r in analyse(subset) if r["store"] == partner and r["part"] == part),
             None,
         )
-        if site and r and conversations.exceptional(r, q["qty"], result["choice"]):
+        if site and r and conversations.exceptional(r, q["qty"]):
             proof = jsonable_encoder(
                 dict(
                     **{
@@ -140,7 +140,10 @@ def calculate(data, kind, partner, part, q, *, allow_exception=False):
                 )
             )
             if not allow_exception:
-                raise HTTPException(409, "Proposez une quantité cessible.")
+                raise HTTPException(
+                    409,
+                    f"{part} · Validation exceptionnelle requise. Revérifiez le disponible et le seuil.",
+                )
             return dict(item, choice="Demande exceptionnelle", quote=proof)
         if r and q["qty"] > r["available"]:
             raise HTTPException(
@@ -151,10 +154,10 @@ def calculate(data, kind, partner, part, q, *, allow_exception=False):
         if kind == "order":
             item["offer"] = orders.selected(result, partner, part)
         else:
-            if result["choice"] != "Transfert":
-                raise HTTPException(
-                    409, "Transfert non recommandé. Vérifiez le besoin local."
-                )
+            # La priorité locale reste une recommandation. La ligne exige toujours
+            # une offre compatible, active et cessible pour le donneur choisi.
+            if result["choice"] == "Local":
+                item["choice"] = "Transfert manuel · stock local suffisant"
             item["quote"] = transfers.quote(result, partner, part)
     except HTTPException as e:
         raise HTTPException(409, f"{part} · {e.detail}") from e

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Compatibilité de cette installation WSL avec le volume PostgreSQL existant.
+set -euo pipefail
+cd "$(dirname "$0")"
+case "${1:-up}" in
+  up) set -- up --build -d --wait ;;
+  ps|stop|start) set -- "$1" ;;
+  *) echo "Usage : ./stock-local [up|ps|stop|start]" >&2; exit 2 ;;
+esac
+DB_PASSWORD=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' 2026-12-equipe-02-postgres-1 | sed -n 's/^POSTGRES_PASSWORD=//p')
+test -n "$DB_PASSWORD"
+export DB_PASSWORD
+exec docker compose "$@"

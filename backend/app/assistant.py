@@ -53,6 +53,7 @@ PART_INTENTS = {
 REQUIRES_PART = {"recherche", "offres", "referentiel", "action", "scenario"}
 QTY_INTENTS = {"recherche", "offres", "action", "pourquoi", "scenario", "message"}
 LABELS = {
+    "date": "Date des données",
     "stock": "Stock",
     "recherche": "Recherche de solution",
     "offres": "Offres fournisseurs",
@@ -304,7 +305,21 @@ def write(question, ctx, facts, kind="answer"):
     text = re.sub(r"[*#`_]{2,}|^#+\s*", "", content).strip()
     if text.startswith(("{", "[")):
         return None, usage
-    allowed = numbers(" ".join(facts)) | numbers(question) | numbers(context)
+    evidence = " ".join(facts) + " " + context
+    allowed = numbers(evidence)
+    # A number reused in a new identifier or with a different unit is not evidence.
+    def identifiers(value):
+        return set(re.findall(r"\b(?:[a-z]+_?\d+[\w-]*|\d+-\d+[\w-]*|veh_[\w-]+)\b", fold(value)))
+
+    def measures(value):
+        result = set()
+        for amount, unit in re.findall(r"(\d+(?:[  ]\d{3})*(?:[.,]\d+)?)\s*(€|euros?\b|j(?:ours?)?\b|mois\b|%)", fold(value)):
+            kind = "€" if unit.startswith("euro") else "j" if unit.startswith("j") else unit
+            result.update((n, kind) for n in numbers(amount))
+        return result
+
+    if not identifiers(text) <= identifiers(evidence) or not measures(text) <= measures(evidence):
+        return None, usage
     if kind == "message" and not text.lower().startswith("bonjour"):
         return None, usage
     if not text or len(text) > 1200 or not numbers(text) <= allowed:
@@ -562,7 +577,7 @@ def resolve(data, scope, q, oreus):
     ctx = Context(text=t)
 
     donor = re.search(
-        r"\b(?:depuis|de chez|en provenance d[eu]|venant d[eu]|pris a)\s+(?:le\s+)?(?:magasin\s+)?(mag[\s_-]*\d+)",
+        r"\b(?:aupres de|apres de|depuis|de chez|en provenance d[eu]|venant d[eu]|pris a)\s+(?:le\s+)?(?:magasin\s+)?(mag[\s_-]*\d+)",
         t,
     ) or re.search(
         r"\b(?:demande|message|mail|courriel|relance|ecri\w*|redige\w*)\s+(?:de transfert\s+)?(?:a|au|pour)\s+(?:le\s+)?(?:magasin\s+)?(mag[\s_-]*\d+)",
@@ -619,7 +634,33 @@ def resolve(data, scope, q, oreus):
     elif re.search(r"plus rapide|plus vite|par delai|delai de livraison", t):
         ctx.order = "delai"
 
+    raw = fold(q.question)
     intent = local_intent(t)
+    category = next((v for v in ("MOTO", "AUTO") if v.lower() in tokens(raw)), "")
+    network = category and ctx.partner and re.search(r"recuper|transfer|obtenir", raw)
+    coverage = ("couverture" in raw and not re.search("veut dire|signifi|quoi|definition", raw)) or (last and "calcul" in raw and "couverture" in fold(last.question))
+    redistribution = "redistribu" in raw and "magasin" in raw
+    upcoming = "rupture" in raw and re.search(r"prochain|anticip|avant (?:le|la)|bientot", raw)
+    if network:
+        intent = "recherche"
+    elif redistribution:
+        intent = "dormants"
+        ctx.months = ctx.months or (last.months if last and last.intent == "dormants" else None)
+    elif upcoming:
+        intent = "alertes"
+    elif coverage:
+        intent = "stock"
+    elif "fournisseur" in raw and "interessant" in raw:
+        intent = "offres"
+    elif "econom" in raw and "transfer" in raw and "achat" not in raw and "achetant" in raw:
+        intent = "recherche"
+    elif "donnees" in raw and re.search(r"datent|date|quand",raw):
+        intent = "date"
+    if not ctx.qty:
+        for count, word in enumerate("une deux trois quatre cinq six sept huit neuf dix".split(), 1):
+            if re.search(rf"\b{word} (pieces?|unites?|exemplaires?)\b", raw) and count > 1:
+                ctx.qty = count
+                break
     if (
         intent == "inconnu"
         and last
@@ -629,7 +670,10 @@ def resolve(data, scope, q, oreus):
         intent = "action"
     if intent == "ecran" and parts and not re.search(r"page|ecran|colonne|signifie|veut dire|definition|notion|terme", t):
         intent = "stock"
-    if not parts and intent in PART_INTENTS | {"inconnu"}:
+    if not parts and intent in PART_INTENTS | {"inconnu"} and not (
+        network or coverage or "cette piece" in raw or "cette reference" in raw
+        or "interessant" in raw or "econom" in raw or "calcul" in raw
+    ):
         parts = find_parts(t, data, fuzzy=True)
     follow = bool(history) and (
         bool(re.match(r"(et|pour|a|chez|avec|sinon|meme|aussi|idem)\b", t))
@@ -638,11 +682,14 @@ def resolve(data, scope, q, oreus):
     )
     if oreus:
         known_ids = {row["part"] for table in data[1:4] for row in table}
-        if not parts and oreus["part"] in known_ids:
+        if not parts and oreus["part"] in known_ids and fold(oreus["part"]) in tokens(raw):
             parts = [oreus["part"]]
-        if not stores and oreus["store"] in {s["id"] for s in data[0]}:
+        named = {f"mag_{i:02}" for i, word in enumerate("un deux trois quatre cinq six sept huit neuf dix".split(), 1)
+                 if re.search(rf"\bmagasin {word}\b", raw)}
+        if not stores and oreus["store"] in {s["id"] for s in data[0]} and fold(oreus["store"]) in tokens(raw) | named:
             stores = [oreus["store"]]
-        ctx.qty = ctx.qty or oreus["qty"]
+        if str(oreus["qty"]) in tokens(raw):
+            ctx.qty = ctx.qty or oreus["qty"]
         if intent == "inconnu" and oreus["intent"] != "inconnu":
             intent = oreus["intent"]
     if intent == "inconnu" and follow and last and last.intent in INTENTS:
@@ -670,7 +717,13 @@ def resolve(data, scope, q, oreus):
     def recent(attr):
         return next((getattr(h, attr) for h in reversed(history) if getattr(h, attr)), None)
 
-    if history and uses_context and not global_scope:
+    if not parts and getattr(q, "part", "") and intent in PART_INTENTS and not global_scope and not network:
+        page_part = q.part.split(" · ")[0]
+        if page_part in {row["part"] for table in data[1:4] for row in table}:
+            parts = [page_part]
+            if not stores and q.store:
+                stores = [q.store]
+    if history and uses_context and not global_scope and not network:
         if not parts and recent("part") and intent in PART_INTENTS:
             parts = [recent("part")]
             ctx.inherited.append("part")
@@ -696,11 +749,6 @@ def resolve(data, scope, q, oreus):
         if ctx.months is None and last.months and intent == last.intent:
             ctx.months = last.months
 
-    # Contexte de la page (formulaire ou écran courant), en dernier recours.
-    if not parts and getattr(q, "part", "") and intent in PART_INTENTS and not global_scope:
-        page_part = q.part.split(" · ")[0]
-        if page_part in {row["part"] for table in data[1:4] for row in table}:
-            parts = [page_part]
     if not stores and getattr(q, "store", "") and not global_scope:
         stores = [q.store]
     if ctx.qty is None and getattr(q, "qty", None) and intent in QTY_INTENTS:
@@ -720,6 +768,10 @@ def resolve(data, scope, q, oreus):
     ctx.parts = parts
     ctx.part = parts[0] if len(parts) == 1 else ""
     ctx.vehicle = vehicle
+    ctx.network_category = category if network and not parts else ""
+    ctx.coverage = coverage
+    ctx.upcoming = upcoming
+    ctx.redistribution = redistribution
     return ctx
 
 
@@ -905,6 +957,9 @@ def do_search(data, scope, ctx):
             + ", ".join(f"{r['available']} en {r['part']}" for r in short)
             + f" pour {qty} demandée(s)."
         )
+    if s["choice"] == "Transfert" and best:
+        chosen = s["transfers"][0]
+        lines.append(f"Achat comparable {best['supplier']} · {best['count']} × {euro(best['price'])} − {euro(chosen['fee'])} de port = {euro(chosen['saving'])} d’économie estimée.")
     for t in s["transfers"][:3]:
         lines.append(
             f"Transfert depuis {t['store']} ({t['part']}) : {t['days']} j, expédition {euro(t['fee'])}"
@@ -968,6 +1023,7 @@ def do_offers(data, scope, ctx):
         f"{first['supplier']} arrive en tête {criterion} pour {qty} × {name(data, ctx.part)} : "
         f"{euro(first['total'])} HT en {first['days']} j ({first['part']})."
     ]
+    lines.append(f"Score de {first['supplier']} = {fr(first['pricePoints'],3)}/60 prix + {fr(first['delayPoints'],3)}/30 délai + {first['availabilityPoints']}/10 disponibilité.")
     for o in offers[:5]:
         lines.append(
             f"{o['supplier']} / {o['part']} : {o['count']} × {euro(o['price'])} = {euro(o['total'])} HT, "
@@ -1072,6 +1128,48 @@ def do_history(data, scope, ctx):
     )
 
 
+def network_match(data, ctx, category):
+    """Match an explicitly named donor to a compatible local reference."""
+    rows = analyse(data)
+    local = {r["part"]: r for r in rows if r["store"] == ctx.store and r["category"] == category}
+    candidates = []
+    for donor in rows:
+        if donor["store"] != ctx.partner or donor["category"] != category or not donor["spare"]:
+            continue
+        for part in compatible(data[2], donor["part"], ctx.vehicle) & local.keys():
+            if donor["part"] not in compatible(data[2], part, ctx.vehicle):
+                continue
+            if ctx.qty and (donor["spare"] < ctx.qty or local[part]["available"] >= ctx.qty):
+                continue
+            candidates.append((part != donor["part"], donor["spare"], part, donor["part"]))
+    if not candidates:
+        return reply(["Aucun donneur compatible avec une quantité cessible suffisante pour cette recherche."])
+    _, _, ctx.part, equivalent = max(candidates)
+    ctx.parts = [ctx.part]
+    if ctx.qty:
+        return do_search(data, None, ctx)
+    return reply([
+        f"{ctx.store} peut demander {equivalent} à {ctx.partner} pour {ctx.part} ({category}).",
+        f"Disponible local pour {ctx.part} · {local[ctx.part]['available']}. Compatibilité selon le référentiel. Précisez le véhicule et la quantité pour contrôler la cascade et chiffrer l’économie.",
+    ])
+
+
+def imminent(data, scope, ctx):
+    rows = [r for r in analyse(data, scope) if (not ctx.stores or r["store"] in ctx.stores)
+            and (not ctx.parts or r["part"] in ctx.parts) and r["available"] > 0
+            and r["cover"] is not None and r["lead"] is not None]
+    risks = [r for r in rows if r["cover"] < r["lead"]]
+    if not rows:
+        return reply(["Aucun stock positif avec couverture et délai connus dans cette sélection."])
+    first = min(risks or rows, key=lambda r: r["cover"] - r["lead"])
+    ctx.store, ctx.part = first["store"], first["part"]
+    return reply([
+        f"{len(risks)} stock(s) positif(s) sous le délai fournisseur{where(ctx) if ctx.stores else ''}. Les ruptures déjà constatées sont exclues.",
+        f"{ctx.store} / {ctx.part} · {first['available']} / max(0,01, {fr(first['rate'], 6)}) = {fr(first['cover'], 3)} j de couverture pour {first['lead']} j de délai. "
+        + ("Réapprovisionner sans attendre." if risks else "Marge la plus courte. Surveiller les sorties."),
+    ], links=[link("Voir les alertes", "/alertes", store=ctx.store, part=ctx.part)])
+
+
 def do_alerts(data, scope, ctx):
     rows = [
         r
@@ -1121,6 +1219,10 @@ def do_dormant(data, scope, ctx):
         and (not ctx.stores or r["store"] in ctx.stores)
         and (not ctx.parts or r["part"] in ctx.parts)
     ]
+    if getattr(ctx, "redistribution", False):
+        options = [f"{r['store']} → {v['store']} · {v['qty']} × {r['part']}, port {euro(v['fee'])}, économie estimée {euro(v['saving'])}."
+                   for r in rows for v in r.get("redistribution", [])]
+        return reply(options[:10] + ["Même référence, sorties récentes, besoin net à 30 jours et gain positif."] if options else ["Aucune redistribution démontrée dans votre périmètre."])
     rows.sort(key=lambda r: -r["locked"])
     total = sum((r["locked"] for r in rows), D(0))
     lines = [f"{len(rows)} ligne(s) sans sortie depuis plus de {threshold} mois{where(ctx)}, soit {euro(total)} immobilisés."]
@@ -1200,7 +1302,7 @@ def do_forecast(data, scope, ctx):
                 f"Prévision à {horizon} mois pour {name(data, ctx.part) if ctx.part else ', '.join(ctx.parts)}{where(ctx)} : "
                 f"{risky} ligne(s) sur {len(sel)} en risque de rupture.",
             )
-        lines.append("Prévision = moyenne des 6 derniers mois de sorties × horizon. Fiabilité selon l'erreur moyenne observée.")
+        lines.append("Prévision = sorties par jour sur 180 jours maximum × 30 × horizon. Fiabilité selon l'erreur moyenne observée.")
         r0 = sel[0] if sel else None
         graph = (
             chart(
@@ -1232,7 +1334,7 @@ def do_forecast(data, scope, ctx):
             f"{r['store']} / {name(data, r['part'])} : {fr(f['qty'])} prévues pour {r['available']} disponible(s), "
             f"manque estimé {fr(gap)}, fiabilité {f['confidence']}."
         )
-    lines.append("Prévision = moyenne des 6 derniers mois de sorties × horizon.")
+    lines.append("Prévision = sorties par jour sur 180 jours maximum × 30 × horizon.")
     first = risky[0][1] if risky else None
     return reply(
         lines,
@@ -1638,7 +1740,7 @@ GLOSSARY = {
     "couverture": (
         "Couverture",
         "nombre de jours pendant lesquels le stock disponible tient au rythme de consommation actuel.",
-        "couverture = disponible ÷ consommation par jour",
+        "couverture = disponible ÷ max(0,01, consommation par jour)",
     ),
     "consommation": (
         "Consommation par jour",
@@ -2235,7 +2337,7 @@ def answer(data, scope, q, activity=None) -> dict:
     ctx = resolve(data, scope, q, None)
     tokens_used = None
     status = "Analyse locale" if configured() else "Oreus non configuré · analyse locale"
-    if configured() and (ctx.intent == "inconnu" or (ctx.intent in REQUIRES_PART and not ctx.parts)):
+    if configured() and not ctx.network_category and (ctx.intent == "inconnu" or (ctx.intent in REQUIRES_PART and not ctx.parts)):
         extraction, status, tokens_used = classify(q.question, history)
         if extraction:
             ctx = resolve(data, scope, q, extraction)
@@ -2246,6 +2348,25 @@ def answer(data, scope, q, activity=None) -> dict:
             + ".",
             [f"Pour {s['id']}" for s in data[0]][:4],
         )
+    elif ctx.intent == "date":
+        result = reply([f"Extraction des stocks du {as_of(data):%d/%m/%Y}. Les mouvements postérieurs sont exclus de la consommation."])
+    elif ctx.network_category:
+        if scope or not ctx.store:
+            result = clarify("Indiquez une référence et une quantité pour vérifier une demande dans votre périmètre.")
+        else:
+            result = network_match(data, ctx, ctx.network_category)
+    elif ctx.upcoming:
+        result = imminent(data, scope, ctx)
+    elif ctx.coverage:
+        if not ctx.part or not ctx.store:
+            result = clarify("Précisez la référence et le magasin pour calculer la couverture.")
+        else:
+            row = next((r for r in analyse(data, scope) if r["store"] == ctx.store and r["part"] == ctx.part), None)
+            if not row or row["rate"] is None:
+                result = reply([f"{ctx.store} / {ctx.part} · historique insuffisant pour mesurer la couverture."])
+            else:
+                result = reply([f"{ctx.store} / {ctx.part} · couverture de {fr(row['cover'], 3)} jours.",
+                    f"Disponible {row['physical']} − {row['reserved']} = {row['available']}. Couverture = disponible / max(0,01, {fr(row['rate'],6)} sortie/j) sur {min(row['span'],180)} jours. Délai fournisseur {fr(row['lead'])} j."])
     elif ctx.intent in HANDLERS:
         ctx.activity = activity
         result = HANDLERS[ctx.intent](data, scope, ctx)

@@ -23,19 +23,29 @@ function Proof({ q }: { q: NonNullable<Line["quote"]> }) {
         {q.available}
       </p>
       <p>
-        Stock de sécurité {num(q.safety)} · Transférable recommandé {q.spare}
+        {q.safety == null ? (
+          "Stock de sécurité inconnu · Transférable recommandé " + q.spare
+        ) : (
+          <>
+            Stock de sécurité {num(q.safety)} · Transférable recommandé{" "}
+            {q.spare}
+          </>
+        )}
       </p>
       <b>
-        Dépassement de {q.qty! - q.spare!} · Reste disponible {left}
+        {q.safety != null && <>Dépassement de {q.qty! - q.spare!} · </>}Reste
+        disponible {left}
       </b>
       <p>
         {left < 0
           ? "Disponible insuffisant"
           : left === 0
             ? "Rupture après transfert"
-            : left < q.safety!
-              ? "Risque de rupture accru"
-              : "Seuil respecté"}
+            : q.safety == null
+              ? "Risque de rupture à évaluer par le donneur"
+              : left < q.safety
+                ? "Risque de rupture accru"
+                : "Seuil respecté"}
       </p>
     </div>
   );
@@ -55,11 +65,17 @@ function useConfirmation() {
       <dialog className="review" ref={dialog} onClose={() => ask(undefined)}>
         <h2>Demande de transfert exceptionnelle</h2>
         <p>
-          La quantité demandée dépasse le stock transférable recommandé de ce
-          magasin. Ce transfert pourrait réduire son stock en dessous du seuil
-          de sécurité et augmenter son risque de rupture. Vous pouvez néanmoins
-          transmettre une demande exceptionnelle, qui devra être examinée et
-          validée par le magasin concerné.
+          {prompt.error.preview.safety == null ? (
+            "Les données ne permettent pas de calculer le stock de sécurité. Le donneur devra vérifier le risque et justifier son accord."
+          ) : (
+            <>
+              La quantité demandée dépasse le stock transférable recommandé de
+              ce magasin. Ce transfert pourrait réduire son stock en dessous du
+              seuil de sécurité et augmenter son risque de rupture. Vous pouvez
+              néanmoins transmettre une demande exceptionnelle, qui devra être
+              examinée et validée par le magasin concerné.
+            </>
+          )}
         </p>
         <Proof q={prompt.error.preview} />
         <div className="flex flex-wrap gap-2">
@@ -128,7 +144,7 @@ export function AddButton({
   return (
     <div className="flex items-center flex-wrap gap-2 mt-2">
       {warning}
-      <button disabled={busy} onClick={() => add()}>
+      <button type="button" disabled={busy} onClick={() => add()}>
         {busy
           ? "Ajout…"
           : label
@@ -276,8 +292,8 @@ export function Summary({
                         <span className="exception">
                           Demande exceptionnelle
                         </span>
-                        <details>
-                          <summary>Voir les détails</summary>
+                        <details open={!!d.status}>
+                          <summary>Stock et risque de rupture</summary>
                           <Proof q={x.quote} />
                         </details>
                       </>
@@ -343,7 +359,9 @@ export function Summary({
                       ) : (
                         <>
                           {r.available} disponibles · sécurité {num(r.safety)} ·{" "}
-                          {r.spare} cessibles
+                          {r.safety == null
+                            ? "surplus non calculable"
+                            : r.spare + " cessibles"}
                           <small>
                             Après transfert · {r.available - x.request.qty} ·{" "}
                             {r.safety == null
@@ -599,9 +617,9 @@ function Basket({ draft }: { draft: Draft }) {
         {!!exceptions.length && (
           <>
             <p className="exception">
-              Cette demande contient des articles dépassant les quantités
-              transférables recommandées. Le magasin destinataire devra examiner
-              et autoriser explicitement ces exceptions.
+              Cette demande contient des articles au-delà du surplus recommandé
+              ou dont le seuil est inconnu. Le magasin destinataire devra
+              examiner et autoriser explicitement ces exceptions.
             </p>
             {exceptions.map((x) => (
               <Proof key={x.part} q={x.quote!} />

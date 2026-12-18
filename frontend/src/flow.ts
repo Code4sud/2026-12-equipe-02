@@ -22,6 +22,7 @@ export type Exchange = {
   part?: string;
   qty?: number;
   previous?: number;
+  exceptional?: boolean;
 };
 export type Transfer = {
   version: number;

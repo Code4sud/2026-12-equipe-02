@@ -120,22 +120,10 @@ export function Guide({
     fail("");
     display(undefined);
     try {
-      const [solution, { sites }] = await Promise.all([
+      const [solution, network] = await Promise.all([
         api<Solution>("search", query),
-        api<{ sites: string[] }>("transfers/availability", { store }),
+        donorStock(query),
       ]);
-      const network = await Promise.all(
-        sites.map(async (donor) => ({
-          site: donor,
-          rows: (
-            await api<{ options: Stock[][] }>("transfers/availability", {
-              store,
-              donor,
-              pieces: [query],
-            })
-          ).options[0],
-        })),
-      );
       display({ query, solution, network });
       if (window.innerWidth <= 860)
         requestAnimationFrame(() =>
@@ -376,75 +364,7 @@ export function Guide({
               <h2>
                 <Truck />2 · Autres magasins
               </h2>
-              {result.network.map((n) => (
-                <div key={n.site}>
-                  <h3>{n.site}</h3>
-                  {!n.rows.length && <p>Aucun stock compatible renseigné.</p>}
-                  {n.rows.map((r) => {
-                    const option = s.transfers.find(
-                        (o) => o.part === r.part && o.store === n.site,
-                      ),
-                      ok = r.eligible && option && s.choice === "Transfert";
-                    return (
-                      <div className="choice" key={r.part}>
-                        <b>
-                          {r.part} · {r.label}{" "}
-                          {r.part !== q.part && "· Équivalent"}
-                        </b>
-                        <Facts r={r} />
-                        <p>
-                          <b>{r.spare} transférables</b> · {r.days} j ·{" "}
-                          {euro(r.fee)}{" "}
-                          {ok &&
-                            " · Reste " +
-                              (r.available - q.qty) +
-                              " · Économie " +
-                              euro(option!.saving)}
-                        </p>
-                        {ok || r.exceptional ? (
-                          <>
-                            {r.exceptional && (
-                              <span className="exception">
-                                Dépassement du stock de sécurité
-                              </span>
-                            )}
-                            <AddButton
-                              label="Ajouter au panier intermagasins"
-                              kind="transfer"
-                              partner={n.site}
-                              part={r.part}
-                              query={q}
-                              revision={s.revision}
-                            />
-                            {ok && (
-                              <RequestButton
-                                option={option!}
-                                query={q}
-                                solution={s}
-                              />
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            <small>
-                              {s.choice === "Local"
-                                ? "Stock local suffisant."
-                                : r.safety == null
-                                  ? "Stock de sécurité inconnu."
-                                  : r.available < q.qty
-                                    ? "Disponible inférieur à la demande."
-                                    : "Seuil de sécurité à préserver."}
-                            </small>
-                            <button disabled className="secondary">
-                              Ajouter au panier intermagasins
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
+              <Donors query={q} solution={s} network={result.network} />
             </article>
             <article>
               <h2>
@@ -482,48 +402,183 @@ export function Guide({
   );
 }
 
+export async function donorStock(query: Query) {
+  const store = query.store;
+  const { sites } = await api<{ sites: string[] }>("transfers/availability", {
+    store,
+  });
+  return Promise.all(
+    sites.map(async (donor) => ({
+      site: donor,
+      rows: (
+        await api<{ options: Stock[][] }>("transfers/availability", {
+          store,
+          donor,
+          pieces: [query],
+        })
+      ).options[0],
+    })),
+  );
+}
+export function Donors({
+  query: q,
+  solution: s,
+  network,
+}: {
+  query: Query;
+  solution: Solution;
+  network: Result["network"];
+}) {
+  return (
+    <>
+      {!network.length && <p>Aucun autre magasin actif.</p>}
+      {s.choice === "Local" && (
+        <p>
+          Le stock local suffit. Vous pouvez aussi demander un transfert manuel.
+        </p>
+      )}
+      {network.map((n) => (
+        <div key={n.site}>
+          <h3>{n.site}</h3>
+          {!n.rows.length && <p>Aucun stock compatible renseigné.</p>}
+          {n.rows.map((r) => {
+            const option = s.transfers.find(
+                (o) => o.part === r.part && o.store === n.site,
+              ),
+              ok = r.eligible && option;
+            return (
+              <div className="choice" key={r.part}>
+                <b>
+                  {r.part} · {r.label} {r.part !== q.part && "· Équivalent"}
+                </b>
+                <Facts r={r} />
+                <p>
+                  <b>
+                    {r.safety == null
+                      ? "Surplus non calculable"
+                      : r.spare + " transférables"}
+                  </b>{" "}
+                  · {r.days} j · {euro(r.fee)}{" "}
+                  {ok &&
+                    " · Reste " +
+                      (r.available - q.qty) +
+                      " · Économie estimée " +
+                      euro(option!.saving)}
+                </p>
+                {ok && (
+                  <small>
+                    {option?.rate != null && (
+                      <>
+                        Sécurité · {num(option.rate)} / j × {option.lead} j ×
+                        1,5 ≈ {num(r.safety)}.{" "}
+                      </>
+                    )}
+                    Après transfert, {r.available - q.qty} disponibles, seuil
+                    préservé.{" "}
+                    {s.suppliers[0] && (
+                      <>
+                        Achat comparable {s.suppliers[0].supplier} ·{" "}
+                        {euro(s.suppliers[0].total)} − port {euro(r.fee)} ={" "}
+                        {euro(option.saving)}.
+                      </>
+                    )}
+                  </small>
+                )}
+                {ok || r.exceptional ? (
+                  <>
+                    {r.exceptional && (
+                      <span className="exception">
+                        {r.safety == null
+                          ? "Seuil inconnu · validation exceptionnelle"
+                          : "Dépassement du stock de sécurité"}
+                      </span>
+                    )}
+                    <AddButton
+                      label="Ajouter au panier intermagasins"
+                      kind="transfer"
+                      partner={n.site}
+                      part={r.part}
+                      query={q}
+                      revision={s.revision}
+                    />
+                    {ok && s.choice === "Transfert" && (
+                      <RequestButton option={option!} query={q} solution={s} />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <small>
+                      {r.available <= 0
+                        ? "Aucune unité disponible après réservations."
+                        : r.available < q.qty
+                          ? "Quantité supérieure au disponible."
+                          : "Transfert non autorisé pour cette référence."}
+                    </small>
+                    <button disabled className="secondary">
+                      Ajouter au panier intermagasins
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </>
+  );
+}
 export function InventoryAdd({ query }: { query: Query }) {
-  const [result, set] = useState<Solution>(),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false);
+  const [qty, count] = useState(query.qty),
+    [result, set] = useState<Result>(),
+    [busy, wait] = useState(false),
+    [error, fail] = useState("");
   return (
     <div>
-      {!result ? (
-        <button
-          className="secondary"
+      <label>
+        Quantité souhaitée
+        <input
+          type="number"
+          min={1}
+          max={100000}
           disabled={busy}
-          onClick={async () => {
-            wait(true);
-            try {
-              set(await api<Solution>("search", query));
-              fail("");
-            } catch (e) {
-              fail(String(e));
-            } finally {
-              wait(false);
-            }
+          value={qty || ""}
+          onChange={(e) => {
+            count(e.target.valueAsNumber);
+            set(undefined);
+            fail("");
           }}
-        >
-          {busy ? "Contrôle…" : "Vérifier les surplus"}
-        </button>
-      ) : result.choice === "Transfert" ? (
-        result.transfers.map((x) => (
-          <div key={x.store + x.part}>
-            {x.store} · {x.part}
-            <AddButton
-              label="Ajouter au panier intermagasins"
-              kind="transfer"
-              query={query}
-              revision={result.revision}
-              partner={x.store}
-              part={x.part}
-            />
-          </div>
-        ))
-      ) : (
-        "Pas de transfert recommandé pour une unité."
-      )}
-      {error}
+        />
+      </label>
+      <button
+        className="secondary"
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          if (!Number.isInteger(qty) || qty < 1 || qty > 100000) {
+            fail("Choisissez une quantité entière entre 1 et 100 000.");
+            return;
+          }
+          const q = { ...query, qty };
+          wait(true);
+          fail("");
+          set(undefined);
+          try {
+            const [solution, network] = await Promise.all([
+              api<Solution>("search", q),
+              donorStock(q),
+            ]);
+            set({ query: q, solution, network });
+          } catch (e) {
+            fail(String(e));
+          } finally {
+            wait(false);
+          }
+        }}
+      >
+        {busy ? "Contrôle…" : "Vérifier les disponibilités"}
+      </button>
+      {result && <Donors {...result} />}
+      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

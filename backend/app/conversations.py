@@ -36,6 +36,7 @@ class Batch(Check):
     desired: date | None = None
     note: str = Field(default="", max_length=500)
     selected: list[str]
+    exceptions: list[str] = Field(default_factory=list)
 
 
 class Message(BaseModel):
@@ -66,12 +67,9 @@ def check_sites(locations, body, user):
     return sorted(sites)
 
 
-def exceptional(r, qty, choice):
-    return (
-        choice != "Local"
-        and r["safety"] is not None
-        and r["spare"] < qty <= r["available"]
-    )
+def exceptional(r, qty):
+    # Un seuil inconnu ne vaut pas zéro. Seul le donneur peut apprécier ce risque.
+    return 0 < qty <= r["available"] and (r["safety"] is None or qty > r["spare"])
 
 
 def availability(body: Check, user=Depends(current)):
@@ -102,11 +100,7 @@ def availability(body: Check, user=Depends(current)):
                 options.append([])
                 continue
             result = solve(subset, body.store, **piece.model_dump())
-            valid = {
-                x["part"]
-                for x in result["transfers"]
-                if x["store"] == body.donor and result["choice"] == "Transfert"
-            }
+            valid = {x["part"] for x in result["transfers"] if x["store"] == body.donor}
             options.append(
                 [
                     dict(
@@ -120,7 +114,7 @@ def availability(body: Check, user=Depends(current)):
                         available=r["available"],
                         spare=r["spare"],
                         eligible=r["part"] in valid,
-                        exceptional=exceptional(r, piece.qty, result["choice"]),
+                        exceptional=exceptional(r, piece.qty),
                     )
                     for r in stocks
                     if r["part"] in parts
@@ -148,10 +142,25 @@ def create_batch(body, user):
         items = []
         for piece, part in zip(body.pieces, body.selected):
             q = Request(store=body.store, **piece.model_dump())
-            items.append(calculate(data, "transfer", body.donor, part, q.model_dump()))
+            items.append(
+                calculate(
+                    data,
+                    "transfer",
+                    body.donor,
+                    part,
+                    q.model_dump(),
+                    allow_exception=part in body.exceptions,
+                )
+            )
             tr.check_duplicate(conn, body.store, body.donor, part, piece.qty)
+        if set(body.exceptions) != {
+            item["part"] for item in items if item["quote"].get("exceptional")
+        }:
+            raise HTTPException(
+                409, "Conditions modifiées. Revérifiez les lignes exceptionnelles."
+            )
         info = body.model_dump(
-            mode="json", include={"priority", "desired", "reason", "note"}
+            mode="json", include={"priority", "desired", "reason", "note", "exceptions"}
         )
         first = items[0]
         oid = conn.scalar(
@@ -236,7 +245,12 @@ def message(oid: int, body: Message, user=Depends(current)):
                     row.donor,
                     part,
                     dict(items[i]["request"], qty=qty),
+                    allow_exception=bool(
+                        items[i]["quote"].get("exceptional")
+                        and (kind == "offer" or pending.get("exceptional"))
+                    ),
                 )
+                change["exceptional"] = bool(items[i]["quote"].get("exceptional"))
                 if kind == "confirm":
                     if records:
                         conn.execute(
