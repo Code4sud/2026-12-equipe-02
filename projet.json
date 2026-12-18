@@ -1,10 +1,27 @@
 {
-  "nom": "STOCK-IA",
+  "nom": "SIGMA",
   "pitch": "Avant de commander une pièce, trouvez le garage qui peut la céder sans risquer la rupture.",
   "description": "Un atelier peut attendre une livraison alors qu’une pièce compatible dort dans un autre garage du réseau. Les références multiples et les quantités réservées compliquent la recherche.\n\nSTOCK-IA vérifie le stock local, calcule le surplus transférable et compare les offres fournisseurs. Chaque proposition détaille ses sources, ses coûts et ses délais. Le gestionnaire garde la décision.",
-  "ecoles": ["Epitech"],
-  "stack": ["React", "TypeScript", "Vite", "Tailwind CSS", "FastAPI", "SQLAlchemy", "PostgreSQL 17", "Docker", "Oreus"],
-  "demo": "",
+  "ecoles": [
+    "Epitech",
+    "École Ri7"
+  ],
+  "stack": [
+    "React",
+    "TypeScript",
+    "Vite",
+    "Tailwind CSS",
+    "FastAPI",
+    "SQLAlchemy",
+    "PostgreSQL 17",
+    "Docker",
+    "Oreus"
+  ],
+  "demo": "https://code4sud.github.io/2026-12-equipe-02/",
   "video": "video.mp4",
-  "captures": ["captures/accueil.png", "captures/resultat.png", "captures/assistant.png"]
+  "captures": [
+    "captures/accueil.png",
+    "captures/resultat.png",
+    "captures/assistant.png"
+  ]
 }

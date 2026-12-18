@@ -1,8 +1,10 @@
-# STOCK-IA
+# SIGMA
+
+**Système Intégré de Gestion des Magasins et Ateliers** · application STOCK-IA
 
 **L'assistant de gestion et d'approvisionnement des pièces détachées pour un réseau de magasins.**
 
-Hackathon IA Code4Sud × Oreus · Marseille · 16–18 décembre 2026 · Équipe 02 (Epitech) · [Sujet SGAMI Sud](https://belugo.code4sud.fr/sujets/#sujet-2)
+Hackathon IA Code4Sud × Oreus · Marseille · 16–18 décembre 2026 · Équipe 02 (Epitech, École Ri7) · [Sujet SGAMI Sud](https://belugo.code4sud.fr/sujets/#sujet-2)
 
 STOCK-IA centralise les inventaires, trouve les équivalences compatibles, anticipe les ruptures et propose le meilleur approvisionnement. L'application privilégie le stock disponible, puis les transferts internes lorsque le donneur peut conserver son stock de sécurité, puis l'achat fournisseur. Chaque recommandation est expliquée et soumise à une décision humaine.
 
