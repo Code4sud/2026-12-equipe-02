@@ -112,7 +112,7 @@ const navigation = [
 ];
 const logo = (
   <NavLink className="wordmark" to="/">
-    STOCK<span>-IA</span>
+    SIG<span>MA</span>
   </NavLink>
 );
 const sessions =
@@ -212,7 +212,7 @@ function App() {
       <div className="login-page">
   <div className="login-hero">
     <div className="login-brand">
-      <h1>STOCK<span>-IA</span></h1>
+      <h1>SIG<span>MA</span></h1>
       <div className="login-brand-line" />
       <p>
         Pilotez vos stocks.

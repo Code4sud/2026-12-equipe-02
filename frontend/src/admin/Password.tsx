@@ -115,7 +115,7 @@ export function FirstLogin() {
     <div className="login min-h-screen grid place-items-center">
       <article className="max-w-lg">
         <h1>Définir votre nouveau mot de passe</h1>
-        <p>Remplacez votre mot de passe temporaire pour accéder à STOCK-IA.</p>
+        <p>Remplacez votre mot de passe temporaire pour accéder à SIGMA.</p>
         <form
           onSubmit={async (e) => {
             e.preventDefault();

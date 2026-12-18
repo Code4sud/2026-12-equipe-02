@@ -147,7 +147,7 @@ export function buildDoc(d: Doc) {
       .setFont("helvetica", "bold")
       .setFontSize(15)
       .text("S", 18, 14, { align: "center" })
-      .text("STOCK-IA", 26, 14)
+      .text("SIGMA", 26, 14)
       .text(title, 197, 14, { align: "right" });
     pdf
       .setTextColor("#122844")

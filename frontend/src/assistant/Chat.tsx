@@ -809,7 +809,7 @@ export function Chat({
           <Bot size={18} />
         </div>
         <div>
-          <b>Assistant STOCK-IA</b>
+          <b>Assistant SIGMA</b>
           <small>{store ? store + " · " : ""}Chiffres calculés sur les données du stock</small>
         </div>
         <button type="button" className="chat-guide-btn" onClick={() => setGuide(true)} title="Tout ce que l'assistant sait faire">
@@ -992,7 +992,7 @@ export function ChatWidget({ data, store }: { data: Inventory; store: string }) 
   return (
     <>
       {open && (
-        <div className="chat-panel" role="dialog" aria-label="Assistant STOCK-IA">
+        <div className="chat-panel" role="dialog" aria-label="Assistant SIGMA">
           <Chat
             data={data}
             store={store}
